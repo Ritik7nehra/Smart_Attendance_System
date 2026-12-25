@@ -104,17 +104,55 @@ A backbone trained here can be plugged into the app with
 `--backend torch:artifacts/recognition/resnet_nano.pt` (enroll and run with the same one).
 It has only ever seen cartoon faces, so it is for studying the plumbing, not for real people.
 
-| Topic | Code | Experiment |
+### Topic map
+
+Script names in the last column are lab experiments in `scripts/`
+(`python scripts/<name>`). An `app.py` command means the attendance app uses it. The app's
+default face recognizer is the pretrained SFace model, not one trained here.
+
+| Topic | Code | Run with |
 |---|---|---|
-| ResNet, EfficientNet, ConvNeXt, ViT, normalisation, receptive fields, margin losses | `models/` | `train_recognition.py` |
-| Transfer learning (and when it hurts) | `models/transfer.py` | `transfer_learning.py` |
-| Attention, RoPE, KV cache, BPE, context windows, TinyGPT | `models/attention.py`, `sequence.py`, `tokenizer.py` | `train_text.py` |
-| LSTM and Transformer on time series; GCN, GraphSAGE, GAT | `models/sequence.py`, `graph.py` | `train_sequences.py` |
-| Contrastive image-text embeddings | `models/multimodal.py` | `train_multimodal.py` |
-| VAEs, GAN, DDPM/DDIM, latent diffusion, flow matching, RealNVP, VQ-VAE + autoregression | `generative/` | `train_generative.py` |
-| Mixed precision, accumulation, EMA, exact resume, DDP | `training/` | `distributed_demo.py` |
-| ONNX, INT8, pruning, distillation, latency percentiles | `optimize/` | `benchmark_inference.py` |
-| Verification metrics, run tracking, model registry, drift | `mlops/` | used by all of the above |
+| **CNNs and vision** | | |
+| ResNet, EfficientNet, ConvNeXt | [backbones.py](smart_attendance/models/backbones.py) | `train_recognition.py`; optional in the app with `--backend torch:…` |
+| Vision Transformer trade-offs | [backbones.py](smart_attendance/models/backbones.py) | `train_recognition.py`; same option |
+| Normalization layers | [norms.py](smart_attendance/models/norms.py) | `train_recognition.py` |
+| Receptive fields | [receptive_field.py](smart_attendance/models/receptive_field.py) | `train_recognition.py` |
+| Transfer learning | [transfer.py](smart_attendance/models/transfer.py) | `transfer_learning.py` |
+| Margin losses (ArcFace, CosFace) | [heads.py](smart_attendance/models/heads.py) | `train_recognition.py` |
+| **Sequence and attention** | | |
+| Self-attention, Transformers, RoPE, KV cache | [attention.py](smart_attendance/models/attention.py) | `train_text.py` |
+| Tokenization (BPE) | [tokenizer.py](smart_attendance/models/tokenizer.py) | `train_text.py` |
+| Context windows | [sequence.py](smart_attendance/models/sequence.py) | `train_text.py` |
+| LSTM against Transformer on streams and time series | [sequence.py](smart_attendance/models/sequence.py) | `train_sequences.py`, `train_liveness.py`; the LSTM is in the app after `app.py train-liveness` (`run --liveness`) |
+| **Generative models** | | |
+| DDPM, DDIM, classifier-free guidance | [diffusion.py](smart_attendance/generative/diffusion.py) | `train_generative.py` |
+| Latent diffusion | [diffusion.py](smart_attendance/generative/diffusion.py), [vae.py](smart_attendance/generative/vae.py) | `train_generative.py` |
+| VAEs | [vae.py](smart_attendance/generative/vae.py) | `train_generative.py` |
+| GANs | [gan.py](smart_attendance/generative/gan.py) | `train_generative.py` |
+| Flow-based: RealNVP, flow matching | [flow.py](smart_attendance/generative/flow.py), [diffusion.py](smart_attendance/generative/diffusion.py) | `train_generative.py` |
+| Autoregressive: VQ-VAE with a Transformer, small GPT | [autoregressive.py](smart_attendance/generative/autoregressive.py), [sequence.py](smart_attendance/models/sequence.py) | `train_generative.py`, `train_text.py` |
+| FID-style and CLIPScore-style metrics ¹ | [metrics.py](smart_attendance/generative/metrics.py), [multimodal.py](smart_attendance/models/multimodal.py) | `train_generative.py`, `train_multimodal.py` |
+| **Graph and multimodal** | | |
+| Message passing: GCN, GraphSAGE, GAT | [graph.py](smart_attendance/models/graph.py) | `train_sequences.py` |
+| Image-text embeddings | [multimodal.py](smart_attendance/models/multimodal.py) | `train_multimodal.py` |
+| **Distributed training and inference** | | |
+| Exponential moving average of weights | [engine.py](smart_attendance/training/engine.py) | `train_generative.py` |
+| Mixed precision, gradient accumulation, resume | [engine.py](smart_attendance/training/engine.py) | `pytest tests/test_training.py`; no script turns them on |
+| Data-parallel training (DDP) ² | [distributed.py](smart_attendance/training/distributed.py) | `distributed_demo.py` |
+| ONNX, INT8, pruning, distillation, latency | [optimize/](smart_attendance/optimize/) | `benchmark_inference.py` |
+| **MLOps, deployment and agents** | | |
+| Run tracking, model registry, verification metrics | [mlops/](smart_attendance/mlops/) | `train_recognition.py` |
+| Drift check | [drift.py](smart_attendance/mlops/drift.py) | `app.py drift` |
+| CI | [ci.yml](.github/workflows/ci.yml) | pushes to `main` and pull requests |
+| Web API and dashboard | [serving/](smart_attendance/serving/) | `app.py serve` |
+| Docker ³ | [Dockerfile](Dockerfile), [compose](docker-compose.yml) | `docker compose up` |
+| MCP server | [mcp_server.py](smart_attendance/agent/mcp_server.py) | `app.py mcp` |
+| Claude tool use, offline fallback | [assistant.py](smart_attendance/agent/assistant.py), [tools.py](smart_attendance/agent/tools.py) | `app.py ask` |
+
+¹ Fréchet distance and the CLIPScore formula on features from models trained here, not
+Inception or OpenAI CLIP, so the numbers cannot be compared with published ones.  
+² Tried only as CPU processes on one machine. There is no model parallelism.  
+³ The image has not been built yet.
 
 Measured numbers: [docs/RESULTS.md](docs/RESULTS.md). Why things are built this way:
 [docs/STUDY_NOTES.md](docs/STUDY_NOTES.md). Structure: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
