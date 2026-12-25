@@ -11,6 +11,7 @@ from typing import Protocol
 import cv2
 import numpy as np
 
+from ..zoo import sha256_of
 from .alignment import align_face
 from .detector import Face
 
@@ -47,16 +48,34 @@ class SFaceEmbedder:
 
 
 def save_torch_checkpoint(path: Path, backbone, name: str, embedding_dim: int,
-                          image_size: int) -> None:
+                          image_size: int, threshold: float | None = None,
+                          synthetic: bool | None = None) -> None:
     """Write a checkpoint that carries what ``TorchEmbedder`` needs to rebuild the model."""
     import torch
 
     config = {"backbone": name, "embedding_dim": embedding_dim, "image_size": image_size}
+    if threshold is not None:
+        config["threshold"] = float(threshold)
+    if synthetic is not None:
+        config["synthetic"] = bool(synthetic)
+    Path(path).parent.mkdir(parents=True, exist_ok=True)
     torch.save({"config": config, "model": backbone.state_dict()}, path)
 
 
+def fingerprint(path: Path) -> str:
+    """Short id of the exact weights, so templates from two trainings are never mixed."""
+    return sha256_of(Path(path))[:8]
+
+
+def model_input(image_bgr: np.ndarray, face: Face, size: int) -> np.ndarray:
+    """Aligned face as (1, 3, size, size) float RGB in [-1, 1]."""
+    crop = align_face(image_bgr, face.landmarks, size)
+    rgb = cv2.cvtColor(crop, cv2.COLOR_BGR2RGB).astype(np.float32) / 127.5 - 1.0
+    return np.ascontiguousarray(rgb.transpose(2, 0, 1)[None])
+
+
 class TorchEmbedder:
-    """A backbone trained by ``scripts/train_recognition.py`` (lab models)."""
+    """A backbone trained by ``python app.py finetune`` or the lab scripts."""
 
     metric = "cosine"
     default_threshold = 0.5
@@ -73,7 +92,8 @@ class TorchEmbedder:
         config = state["config"]
         self._torch = torch
         self._size = int(config["image_size"])
-        self.name = f"torch:{config['backbone']}"
+        self.name = f"torch:{config['backbone']}:{fingerprint(checkpoint)}"
+        self.default_threshold = float(config.get("threshold", self.default_threshold))
         self._model = build_backbone(
             config["backbone"], embedding_dim=config["embedding_dim"]
         ).to(device)
@@ -83,12 +103,34 @@ class TorchEmbedder:
 
     def embed(self, image_bgr: np.ndarray, face: Face) -> np.ndarray:
         torch = self._torch
-        crop = align_face(image_bgr, face.landmarks, self._size)
-        rgb = cv2.cvtColor(crop, cv2.COLOR_BGR2RGB).astype(np.float32) / 127.5 - 1.0
-        tensor = torch.from_numpy(rgb).permute(2, 0, 1).unsqueeze(0).to(self._device)
+        tensor = torch.from_numpy(model_input(image_bgr, face, self._size)).to(self._device)
         with torch.inference_mode():
             output = self._model(tensor)
         return l2_normalize(output.cpu().numpy())
+
+
+class OnnxEmbedder:
+    """An exported (possibly INT8 quantised) embedder, run with ONNX Runtime."""
+
+    metric = "cosine"
+    default_threshold = 0.5
+
+    def __init__(self, path: Path):
+        from ..optimize.export import onnx_session
+
+        self._session = onnx_session(Path(path))
+        shape = self._session.get_inputs()[0].shape
+        if len(shape) != 4 or shape[1] != 3 or not isinstance(shape[2], int):
+            raise ValueError(f"{path} is not a face embedding model exported by this app.")
+        self._size = shape[2]
+        properties = self._session.get_modelmeta().custom_metadata_map
+        self.default_threshold = float(properties.get("threshold", self.default_threshold))
+        self.name = f"onnx:{fingerprint(path)}"
+
+    def embed(self, image_bgr: np.ndarray, face: Face) -> np.ndarray:
+        from ..optimize.export import run_onnx
+
+        return l2_normalize(run_onnx(self._session, model_input(image_bgr, face, self._size)))
 
 
 class DlibEmbedder:

@@ -15,6 +15,7 @@ import hmac
 import io
 import os
 import threading
+from datetime import date
 from pathlib import Path
 
 import cv2
@@ -29,6 +30,8 @@ from ..agent.assistant import answer
 from ..agent.tools import AttendanceTools
 from ..config import Settings
 from ..db import Database, csv_safe
+from ..insights.service import run_audit, run_forecast
+from ..mlops.registry import ModelRegistry
 from ..vision.enrollment import EnrollmentSession
 from ..vision.pipeline import load_gallery
 
@@ -36,6 +39,7 @@ MAX_UPLOAD_BYTES = 8 * 1024 * 1024
 MAX_PIXELS = 4096 * 4096
 MAX_IMAGES = 10
 MIN_CHECKIN_FRAMES = 3
+MAX_SEARCH_IMAGES = 50
 _LOOPBACK = {"127.0.0.1", "::1"}
 _PAGE = Path(__file__).with_name("dashboard.html")
 
@@ -68,13 +72,23 @@ class _Vision:
         self.settings = settings
         self.lock = threading.Lock()
         self._detector, self._embedder = detector, embedder
+        self._gate = None
 
     def get(self):
-        if self._detector is None:
-            self._detector = factory.make_detector(self.settings)
         if self._embedder is None:
             self._embedder = factory.make_embedder(self.settings)
-        return self._detector, self._embedder
+        return self.detector(), self._embedder
+
+    def detector(self):
+        if self._detector is None:
+            self._detector = factory.make_detector(self.settings)
+        return self._detector
+
+    def gate(self):
+        """The optional quality model; None when SA_QUALITY_GATE is unset."""
+        if self._gate is None and self.settings.quality_gate:
+            self._gate = factory.load_quality_gate(self.settings)
+        return self._gate
 
 
 def create_app(settings: Settings | None = None, detector=None, embedder=None) -> FastAPI:
@@ -131,7 +145,8 @@ def create_app(settings: Settings | None = None, detector=None, embedder=None) -
         return HTMLResponse(
             _PAGE.read_text(encoding="utf-8"),
             headers={"Content-Security-Policy":
-                     "default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'"},
+                     "default-src 'self'; script-src 'unsafe-inline'; "
+                     "style-src 'unsafe-inline'; img-src 'self' blob:"},
         )
 
     @app.get("/health")
@@ -181,11 +196,14 @@ def create_app(settings: Settings | None = None, detector=None, embedder=None) -
                 detector_, embedder_ = vision.get()
                 gallery = load_gallery(database, embedder_, _threshold(embedder_),
                                        settings.match_margin)
-                faces = []
+                faces, gate = [], vision.gate()
                 for face in detector_.detect(frame):
                     match = gallery.match(embedder_.embed(frame, face))
-                    faces.append({"box": [round(v, 1) for v in face.box], "name": match.name,
-                                  "score": round(match.score, 4) if len(gallery) else None})
+                    found = {"box": [round(v, 1) for v in face.box], "name": match.name,
+                             "score": round(match.score, 4) if len(gallery) else None}
+                    if gate is not None:
+                        found["clear"] = not gate.unusual(frame, face)
+                    faces.append(found)
                 return {"faces": faces}
 
         return bad_request(run)
@@ -202,11 +220,13 @@ def create_app(settings: Settings | None = None, detector=None, embedder=None) -
                 detector_, embedder_ = vision.get()
                 gallery = load_gallery(database, embedder_, _threshold(embedder_),
                                        settings.match_margin)
-                matches = []
+                matches, gate = [], vision.gate()
                 for frame in frames:
                     faces = detector_.detect(frame)
                     if len(faces) != 1:
                         return {"marked": False, "reason": "Each frame needs exactly one face."}
+                    if gate is not None and gate.unusual(frame, faces[0]):
+                        return {"marked": False, "reason": "A frame did not show a clear face."}
                     matches.append(gallery.match(embedder_.embed(frame, faces[0])))
             if any(not m.known for m in matches) or len({m.person_id for m in matches}) != 1:
                 return {"marked": False, "reason": "The frames did not agree on one person."}
@@ -230,7 +250,7 @@ def create_app(settings: Settings | None = None, detector=None, embedder=None) -
             with vision.lock:
                 detector_, embedder_ = vision.get()
                 session = EnrollmentSession(database, detector_, embedder_, name,
-                                            threshold=_threshold(embedder_))
+                                            threshold=_threshold(embedder_), gate=vision.gate())
                 messages = [session.add(frame)[1] for frame in frames]
             if not session.samples:
                 raise HTTPException(422, {"message": "No usable samples.", "frames": messages})
@@ -244,6 +264,67 @@ def create_app(settings: Settings | None = None, detector=None, embedder=None) -
         offline = os.environ.get("SA_AGENT", "offline").lower() != "claude"
         reply = bad_request(lambda: answer(body.question, settings, offline=offline))
         return {"answer": reply.text, "mode": reply.mode, "tools": reply.tool_calls}
+
+    insights_lock = threading.Lock()  # both fit small networks: one at a time
+    forecasts: dict[tuple, dict] = {}
+
+    @app.get("/api/audit", dependencies=secured)
+    def audit(method: str | None = None):
+        def run():
+            with insights_lock:
+                return run_audit(settings, method, database=database)
+
+        return bad_request(run)
+
+    @app.get("/api/forecast", dependencies=secured)
+    def forecast(day: str | None = None):
+        def run():
+            with insights_lock:
+                key = (day, date.today(), len(database.attendance()), len(database.people()))
+                if key not in forecasts:
+                    forecasts.clear()
+                    forecasts[key] = run_forecast(settings, day, database=database)
+                return forecasts[key]
+
+        return bad_request(run)
+
+    @app.get("/api/models", dependencies=secured)
+    def models():
+        def run():
+            registry = ModelRegistry(settings.registry_dir)
+            gates = sorted(p.stem.removeprefix("quality_")
+                           for p in settings.model_dir.glob("quality_*.pt"))
+            return {
+                "backend": settings.backend,
+                "quality_gate": settings.quality_gate or None,
+                "trained_quality_models": gates,
+                "photo_search": (settings.model_dir / "photo_search.pt").exists(),
+                "embedders": [
+                    {k: v[k] for k in ("version", "stage", "metrics", "data", "created_at")}
+                    for v in registry.versions("embedder")
+                ],
+            }
+
+        return bad_request(run)
+
+    @app.post("/api/search", dependencies=secured)
+    def search_photos(query: str = Form(..., min_length=1, max_length=200),
+                      images: list[UploadFile] = File(...)):
+        """Rank the uploaded photos against a description. Nothing is stored."""
+        if len(images) > MAX_SEARCH_IMAGES:
+            raise HTTPException(400, f"At most {MAX_SEARCH_IMAGES} photos.")
+        pictures = [_decode(i) for i in images]
+
+        def run():
+            search = factory.lab_module("insights.search")
+            with vision.lock:
+                model = search.PhotoSearch.load(search.model_path(settings.model_dir))
+                detector_ = vision.detector() if model.crops_faces else None
+                ranked = model.rank(query, pictures, detector_)
+            return {"drawn_faces_only": model.synthetic,
+                    "results": [{"index": i, "score": round(s, 4)} for i, s in ranked]}
+
+        return bad_request(run)
 
     def _threshold(embedder_) -> float | None:
         return settings.match_threshold if embedder_.name == "sface" else None

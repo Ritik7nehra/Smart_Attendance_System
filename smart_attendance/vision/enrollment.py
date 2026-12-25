@@ -19,7 +19,9 @@ class EnrollmentSession:
         name: str,
         threshold: float | None = None,
         allow_duplicate: bool = False,
+        gate=None,
     ):
+        self.gate = gate  # an optional generative QualityModel
         self.db = db
         self.detector = detector
         self.embedder = embedder
@@ -42,6 +44,9 @@ class EnrollmentSession:
         report = assess(frame, faces[0])
         if not report.ok:
             return False, "Not used: " + "; ".join(report.problems) + "."
+        if self.gate is not None and self.gate.unusual(frame, faces[0]):
+            return False, ("Not used: the face-quality model finds this unlike a clear face; "
+                           "uncover your face and try again.")
         vector = self.embedder.embed(frame, faces[0])
 
         if self.samples:

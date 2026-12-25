@@ -240,3 +240,25 @@ EER 0.7% against 1.8% when trained on labels alone.
 
 **Data parallel.** 1, 2 and 4 processes processed 237, 338 and 416 images a second. Scaling
 is well short of linear, and each step up also used more CPU threads in total.
+
+## Putting the lab's models to work
+
+(`insights/`, `generative/anomaly.py`, `optimize/deploy.py`) Each feature is compared with
+something simpler, and the numbers are in the last section of [RESULTS.md](RESULTS.md).
+
+**A graph is not automatically better.** In the enrollment audit, learning from pair
+features beat the plain similarity threshold on simulated galleries, but the network with no
+message passing did about as well as GraphSAGE, and better than GCN and GAT at finding
+wrong samples. On embeddings from a face model the networks had not seen, the threshold was
+just as good at finding wrong samples; learning helped only with duplicates, and only for
+the MLP and GraphSAGE.
+
+**Forecasting.** GraphSAGE had the lowest log loss in all five simulated schools, by a
+small margin over the same network without edges, while GCN and GAT did worse than having no
+edges. The simulator has friend groups built in,
+so this says the model can use them, not that real attendance has them.
+
+**"Easy to reconstruct" is not "good".** A blurred or dark picture is simpler than a real
+face, so reconstruction error and likelihood often score it as *more* normal. The gate
+therefore measures distance from a typical good face in both directions. Even then, most
+models missed half-covered faces; RealNVP was the exception.

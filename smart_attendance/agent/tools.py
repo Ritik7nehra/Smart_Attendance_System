@@ -1,4 +1,4 @@
-"""The questions an assistant may ask about attendance. Nothing here can write.
+"""The questions an assistant may ask about attendance. Nothing here can change the data.
 
 The database is opened read-only, and face templates are never returned.
 A "school day" is any date on which at least one person was recorded. Someone counts
@@ -108,6 +108,23 @@ class AttendanceTools:
         return {"after": after, "start": first.isoformat(), "end": last.isoformat(),
                 "count": len(late), "arrivals": late[-MAX_ROWS:]}
 
+    def enrolment_audit(self) -> dict:
+        from ..insights.service import run_audit
+
+        report = run_audit(self.settings, database=self._db())
+        for key in ("duplicates", "suspect_samples", "unclear_samples"):
+            report[key] = report[key][:MAX_ROWS]
+        report["caution"] = "These are leads to check with the people concerned, not proof."
+        return report
+
+    def absence_risk(self, day: str | None = None) -> dict:
+        from ..insights.service import run_forecast
+
+        report = run_forecast(self.settings, day, database=self._db())
+        report["people"] = report["people"][:MAX_ROWS]
+        report["caution"] = "An estimate to prompt a check-in, never evidence about anyone."
+        return report
+
     # ---------------------------------------------------------------- dispatch
     def call(self, name: str, arguments: dict) -> str:
         """Run a tool by name and return JSON. Raises ValueError on bad input."""
@@ -153,4 +170,10 @@ TOOL_DEFINITIONS = [
           {"name": _string("The enrolled person's full name."), **_RANGE}, ("name",)),
     _tool("late_arrivals", "Arrivals later than a time of day over a range.",
           {"after": _string("24-hour HH:MM. Default 09:00."), **_RANGE}),
+    _tool("enrolment_audit",
+          "Check stored enrollments for one face under two names, or another person's face "
+          "among someone's samples. Results are leads, not proof.", {}),
+    _tool("absence_risk",
+          "Estimate who is likely to be absent on a coming school day, highest first.",
+          {"day": _string("YYYY-MM-DD. Default: the next weekday.")}),
 ]

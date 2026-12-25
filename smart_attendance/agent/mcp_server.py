@@ -52,7 +52,13 @@ def build_server(settings: Settings | None = None) -> MCPServer:
                       end: str | None = None) -> dict:
         return tools.late_arrivals(after, start, end)
 
+    def enrolment_audit() -> dict:
+        return tools.enrolment_audit()
+
+    def absence_risk(day: str | None = None) -> dict:
+        return tools.absence_risk(day)
+
     for function in (list_people, attendance_on, attendance_summary, person_history,
-                     late_arrivals):
+                     late_arrivals, enrolment_audit, absence_risk):
         register(function)
     return server

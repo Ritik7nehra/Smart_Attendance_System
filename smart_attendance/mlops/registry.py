@@ -74,17 +74,21 @@ class ModelRegistry:
         return next((v for v in self.versions(name) if v["stage"] == "production"), None)
 
     def promote(self, name: str, version: int, metric: str, higher_is_better: bool = True,
-                min_gain: float = 0.0) -> tuple[bool, str]:
+                min_gain: float = 0.0, current_score: float | None = None) -> tuple[bool, str]:
+        """``current_score`` is production re-measured on the candidate's data; without it,
+        versions evaluated on different data are not comparable and are rejected."""
         candidate = self._find(name, version)
         if metric not in candidate["metrics"]:
             raise ValueError(f"Version {version} has no metric {metric!r}")
         current = self.production(name)
         if current and current["version"] != version:
-            if current["data"] != candidate["data"]:
-                return False, "Rejected: evaluated on different data than production."
-            if metric not in current["metrics"]:
-                return False, f"Rejected: production has no metric {metric!r} to compare."
-            gain = candidate["metrics"][metric] - current["metrics"][metric]
+            if current_score is None:
+                if current["data"] != candidate["data"]:
+                    return False, "Rejected: evaluated on different data than production."
+                if metric not in current["metrics"]:
+                    return False, f"Rejected: production has no metric {metric!r} to compare."
+                current_score = current["metrics"][metric]
+            gain = candidate["metrics"][metric] - current_score
             if not higher_is_better:
                 gain = -gain
             if gain <= min_gain:

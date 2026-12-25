@@ -1,8 +1,8 @@
 """A small CLIP-style model: images and captions in one embedding space.
 
-Trained only on synthetic faces and their generated captions. It is a study of
-contrastive multimodal learning and is deliberately not wired into the attendance app,
-where searching real people by appearance would be a privacy problem.
+The lab trains it on synthetic faces and their generated captions. In the app it only
+ranks photos the operator hands to it (see ``insights/search.py``): it is never used to
+search enrolled people by appearance, which would be a privacy problem.
 """
 from __future__ import annotations
 

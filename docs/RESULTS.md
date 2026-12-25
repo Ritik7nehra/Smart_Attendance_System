@@ -306,3 +306,100 @@ Zeros shrink the compressed file; dense hardware runs no faster.
 | 4 | 2 | 416.4 |
 
 <sub>`python scripts/distributed_demo.py` · cpu · 2026-12-25</sub>
+
+## Lab models inside the app
+
+### Enrolment audit: finding double enrolments and wrong samples
+
+500 small galleries per test with faults planted in them. `threshold` is the similarity rule with no learning; `mlp` learns from the same edge features as the graph networks but passes no messages. The networks train only on simulated galleries, so the last test is the one they have not seen.
+
+**Test: simulated**
+
+| method | duplicates precision | recall | F1 | wrong samples precision | recall | F1 |
+|---|---|---|---|---|---|---|
+| threshold | 0.801 | 0.92 | 0.857 | 0.516 | 0.881 | 0.651 |
+| mlp | 0.978 | 0.877 | 0.925 | 0.651 | 0.953 | 0.774 |
+| gcn | 0.906 | 0.877 | 0.891 | 0.511 | 0.9 | 0.652 |
+| sage | 0.931 | 0.886 | 0.908 | 0.666 | 0.957 | 0.785 |
+| gat | 0.932 | 0.895 | 0.913 | 0.511 | 0.915 | 0.655 |
+
+**Test: simulated, noisier**
+
+| method | duplicates precision | recall | F1 | wrong samples precision | recall | F1 |
+|---|---|---|---|---|---|---|
+| threshold | 0.887 | 0.738 | 0.806 | 0.205 | 0.84 | 0.33 |
+| mlp | 0.923 | 0.858 | 0.889 | 0.215 | 0.974 | 0.352 |
+| gcn | 0.853 | 0.829 | 0.841 | 0.17 | 0.932 | 0.287 |
+| sage | 0.884 | 0.846 | 0.865 | 0.206 | 0.974 | 0.34 |
+| gat | 0.867 | 0.838 | 0.852 | 0.175 | 0.94 | 0.295 |
+
+**Test: a face model's embeddings**
+
+| method | duplicates precision | recall | F1 | wrong samples precision | recall | F1 |
+|---|---|---|---|---|---|---|
+| threshold | 0.439 | 0.987 | 0.608 | 0.974 | 0.888 | 0.929 |
+| mlp | 0.525 | 0.903 | 0.664 | 0.903 | 0.939 | 0.921 |
+| gcn | 0.431 | 0.903 | 0.583 | 0.878 | 0.942 | 0.909 |
+| sage | 0.518 | 0.907 | 0.659 | 0.895 | 0.935 | 0.914 |
+| gat | 0.453 | 0.907 | 0.604 | 0.898 | 0.942 | 0.919 |
+
+<sub>`python scripts/evaluate_app_features.py --only audit` · mps · 2026-12-25</sub>
+
+### Face-quality gate: seven generative models
+
+Each learns from 9600 good drawn faces and is tested on 400 unseen ones, clean and spoiled. AUROC 0.5 is guessing. A score is the distance from a typical good face in either direction.
+
+| model | blurred | half covered | noisy | too dark | not a face (shuffled tiles) | good faces turned away | CPU ms/face | train s |
+|---|---|---|---|---|---|---|---|---|
+| classic sharpness check | 1.0 | 0.617 | 0.0 | 0.992 | 0.297 | — | — | — |
+| vae | 0.507 | 0.497 | 0.755 | 0.928 | 0.534 | 0.022 | 0.31 | 11 |
+| gan | 0.447 | 0.539 | 0.999 | 0.511 | 0.995 | 0.003 | 0.21 | 14 |
+| diffusion | 0.866 | 0.527 | 0.999 | 0.845 | 0.977 | 0.02 | 11.24 | 76 |
+| latent_diffusion | 0.874 | 0.486 | 1.0 | 0.832 | 0.897 | 0.028 | 5.05 | 22 |
+| flow_matching | 0.769 | 0.505 | 0.998 | 0.381 | 0.918 | 0.018 | 10.18 | 76 |
+| realnvp | 0.634 | 0.995 | 0.999 | 0.552 | 1.0 | 0.015 | 0.23 | 13 |
+| vqvae | 0.587 | 0.78 | 0.98 | 0.457 | 0.997 | 0.02 | 0.7 | 20 |
+
+The same models if only a high raw measurement (error or negative likelihood) counted as bad. Blurred and dark pictures are easier than real faces to reconstruct, so several models would have preferred them:
+
+| model | blurred | half covered | noisy | too dark | not a face (shuffled tiles) |
+|---|---|---|---|---|---|
+| vae | 0.352 | 0.297 | 0.836 | 0.938 | 0.577 |
+| gan | 0.492 | 0.765 | 1.0 | 0.69 | 0.999 |
+| diffusion | 0.035 | 0.571 | 0.998 | 0.037 | 0.983 |
+| latent_diffusion | 0.004 | 0.557 | 1.0 | 0.014 | 0.921 |
+| flow_matching | 0.075 | 0.545 | 0.999 | 0.387 | 0.94 |
+| realnvp | 0.26 | 0.997 | 1.0 | 0.688 | 1.0 |
+| vqvae | 0.348 | 0.849 | 0.985 | 0.446 | 0.997 |
+
+<sub>`python scripts/evaluate_app_features.py --only gate` · mps · 2026-12-25</sub>
+
+### Absence forecast in the app
+
+5 simulated schools; each method is scored on the latest fifth of the days. The app picks the best one per school on those same days, so the chosen method's score is a little optimistic. The simulator has friend groups by construction, so a graph has something to find.
+
+| method | log loss (mean ± std) |
+|---|---|
+| rate | 0.5021 ± 0.0124 |
+| mlp | 0.4783 ± 0.0097 |
+| gcn | 0.4839 ± 0.0122 |
+| sage | 0.4742 ± 0.0108 |
+| gat | 0.4839 ± 0.0129 |
+
+Chosen: sage, sage, sage, sage, sage.
+
+<sub>`python scripts/evaluate_app_features.py --only forecast` · mps · 2026-12-25</sub>
+
+### `finetune` then `optimize`
+
+drawn faces: 100 held-out identities, 1000 images, 64px, seed 0; training took 139 s.
+
+| model | EER | file MB | CPU p50 ms | registry decision |
+|---|---|---|---|---|
+| trained (PyTorch) | 0.0021 | 5.07 | — | Version 1 is now production. |
+| export: onnx-fp32 | 0.0021 | 5.11 | 1.3 | — |
+| export: onnx-int8 | 0.0021 | 1.36 | 0.51 | Version 2 is now production. |
+| distil, then export: onnx-fp32 | 0.0071 | 0.42 | 0.21 | — |
+| distil, then export: onnx-int8 | 0.0072 | 0.17 | 0.12 | No variant kept the error rate within 0.1 points of 0.21%; nothing was registered. |
+
+<sub>`python scripts/evaluate_app_features.py --only pipeline` · mps · 2026-12-25</sub>

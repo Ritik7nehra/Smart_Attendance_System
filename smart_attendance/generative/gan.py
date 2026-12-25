@@ -58,8 +58,10 @@ def train_gan(
     batch_size: int = 64,
     device: torch.device | str = "cpu",
     seed: int = 0,
-) -> tuple[Generator, list[tuple[float, float]]]:
-    """Alternating updates. Returns the EMA generator and (d_loss, g_loss) history."""
+    return_discriminator: bool = False,
+):
+    """Alternating updates. Returns the EMA generator and (d_loss, g_loss) history, plus
+    the discriminator when asked for."""
     import copy
 
     torch.manual_seed(seed)
@@ -88,4 +90,6 @@ def train_gan(
                 else:
                     a.copy_(b)
         history.append((d_loss.item(), g_loss.item()))
+    if return_discriminator:
+        return average, history, discriminator.eval()
     return average, history

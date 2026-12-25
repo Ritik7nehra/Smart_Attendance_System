@@ -28,6 +28,10 @@ class Settings:
     match_margin: float = field(default_factory=lambda: _env_float("SA_MATCH_MARGIN", 0.04))
     detector_score: float = field(default_factory=lambda: _env_float("SA_DETECTOR_SCORE", 0.8))
     enroll_samples: int = 5
+    # Which face embedding model to use; see factory.BACKEND_HELP.
+    backend: str = field(default_factory=lambda: os.environ.get("SA_BACKEND") or "sface")
+    # Optional generative face-quality gate: vae, gan, diffusion, ... (empty = off).
+    quality_gate: str = field(default_factory=lambda: os.environ.get("SA_QUALITY_GATE", ""))
 
     @property
     def db_path(self) -> Path:

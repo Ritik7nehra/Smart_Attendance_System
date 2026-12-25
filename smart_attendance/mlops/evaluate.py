@@ -45,8 +45,18 @@ def accuracy(scores, labels, threshold: float) -> float:
     return float(np.mean(predictions == np.asarray(labels).astype(bool)))
 
 
-def verification_report(embeddings, identities, max_pairs: int = 200_000, seed: int = 0) -> dict:
-    """All-pairs (or sampled) cosine verification over held-out identities."""
+def threshold_at_far(scores, labels, far: float) -> float:
+    """The lowest accept threshold whose false-accept rate is still at most ``far``."""
+    fpr, _, thresholds = roc_curve(scores, labels)
+    allowed = thresholds[fpr <= far]
+    finite = allowed[np.isfinite(allowed)]
+    # With too few impostor pairs to allow even one, accept only above the best impostor.
+    return float(finite.min()) if len(finite) else float(np.max(scores))
+
+
+def verification_pairs(embeddings, identities, max_pairs: int = 200_000,
+                       seed: int = 0) -> tuple[np.ndarray, np.ndarray]:
+    """(cosine similarity, same person?) for all pairs, or a sample of them."""
     embeddings = np.asarray(embeddings, dtype=np.float32)
     embeddings = embeddings / np.maximum(
         np.linalg.norm(embeddings, axis=1, keepdims=True), 1e-12
@@ -57,7 +67,12 @@ def verification_report(embeddings, identities, max_pairs: int = 200_000, seed: 
         picks = np.random.default_rng(seed).choice(len(first), max_pairs, replace=False)
         first, second = first[picks], second[picks]
     scores = np.einsum("ij,ij->i", embeddings[first], embeddings[second])
-    labels = identities[first] == identities[second]
+    return scores, identities[first] == identities[second]
+
+
+def verification_report(embeddings, identities, max_pairs: int = 200_000, seed: int = 0) -> dict:
+    """All-pairs (or sampled) cosine verification over held-out identities."""
+    scores, labels = verification_pairs(embeddings, identities, max_pairs, seed)
     return {
         "pairs": int(len(scores)),
         "genuine_pairs": int(labels.sum()),

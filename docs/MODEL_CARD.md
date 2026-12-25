@@ -57,6 +57,19 @@ agent tool, and are removed by `delete`. The database is not encrypted: use full
 encryption and restrict file access. Laws such as GDPR, India's DPDP Act and Illinois BIPA
 may require explicit consent, a retention limit and a deletion route.
 
+## Optional models you can switch on
+
+None of these is used unless you run its command. All numbers for them come from drawn faces
+or simulations ([RESULTS.md](RESULTS.md)); none has been evaluated on real people.
+
+| Model | Learns from | Guard | Limit |
+|---|---|---|---|
+| Your recognizer (`finetune`, `optimize`) | your consented photos | production needs EER ≤ 15% on held-out people | a small photo set will not match SFace; bias unmeasured |
+| Audit link predictor | simulated galleries | only reports, changes nothing | many false alarms on noisy data |
+| Absence estimate | your attendance records | says it is an estimate; simple rates when history is short | can reflect unfair patterns (transport, illness, disability); never use it to penalise |
+| Quality gate | your consented face crops | refused if trained on drawings | may turn away unusual but genuine faces, and more often for some groups; offer a manual route |
+| Photo search | your captioned photos | searches only photos you supply | describing people by appearance can be sensitive or discriminatory |
+
 ## Lab models
 
 The networks trained by `scripts/` learn from synthetic cartoon faces. They demonstrate
