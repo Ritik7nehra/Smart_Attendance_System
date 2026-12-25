@@ -40,7 +40,7 @@ These need something this work did not have or did not do:
 - a live webcam (the camera commands were tested with image files and simulated landmarks);
 - real presentation attacks against the liveness check;
 - the Claude mode against the real API (tested with a fake client and a local stand-in);
-- building the Docker image, and running the CI workflow on GitHub;
+- building the Docker image (the CI workflow has since passed on GitHub);
 - CUDA, multi-machine training, and the ImageNet transfer path
   (`transfer_learning.py --source imagenet`, which downloads pretrained weights);
 - recognition accuracy on real faces. A sensible next step is a public benchmark such as
