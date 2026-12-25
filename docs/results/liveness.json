@@ -1,0 +1,26 @@
+{
+  "train_liveness": {
+    "produced": {
+      "date": "2026-12-25",
+      "command": "python scripts/train_liveness.py",
+      "device": "cpu",
+      "torch": "2.16.0",
+      "platform": "Darwin arm64",
+      "seed": 0
+    },
+    "result": {
+      "data": "simulated 3D heads vs flat/curled photos",
+      "test_clips": 2000,
+      "geometry_auc": 0.9818,
+      "geometry_auc_noisier_landmarks": 0.9265,
+      "lstm_auc": 0.9978,
+      "lstm_accuracy": 0.9805,
+      "lstm_auc_noisier_landmarks": 0.978,
+      "lstm_parameters": 5409,
+      "transformer_auc": 0.9971,
+      "transformer_accuracy": 0.9765,
+      "transformer_auc_noisier_landmarks": 0.9489,
+      "transformer_parameters": 27841
+    }
+  }
+}

@@ -1,0 +1,53 @@
+{
+  "1_processes": {
+    "produced": {
+      "date": "2026-12-25",
+      "command": "python scripts/distributed_demo.py",
+      "device": "cpu",
+      "torch": "2.16.0",
+      "platform": "Darwin arm64",
+      "seed": 0
+    },
+    "result": {
+      "processes": 1,
+      "threads_per_process": 2,
+      "global_batch": 128,
+      "images_per_second": 237.1,
+      "final_loss_on_rank_0": 13.8713
+    }
+  },
+  "2_processes": {
+    "produced": {
+      "date": "2026-12-25",
+      "command": "python scripts/distributed_demo.py",
+      "device": "cpu",
+      "torch": "2.16.0",
+      "platform": "Darwin arm64",
+      "seed": 0
+    },
+    "result": {
+      "processes": 2,
+      "threads_per_process": 2,
+      "global_batch": 128,
+      "images_per_second": 337.5,
+      "final_loss_on_rank_0": 13.9712
+    }
+  },
+  "4_processes": {
+    "produced": {
+      "date": "2026-12-25",
+      "command": "python scripts/distributed_demo.py",
+      "device": "cpu",
+      "torch": "2.16.0",
+      "platform": "Darwin arm64",
+      "seed": 0
+    },
+    "result": {
+      "processes": 4,
+      "threads_per_process": 2,
+      "global_batch": 128,
+      "images_per_second": 416.4,
+      "final_loss_on_rank_0": 14.1033
+    }
+  }
+}

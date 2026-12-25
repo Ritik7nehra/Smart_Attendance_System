@@ -1,0 +1,274 @@
+{
+  "backbones": {
+    "produced": {
+      "date": "2026-12-25",
+      "command": "python scripts/train_recognition.py",
+      "device": "mps",
+      "torch": "2.16.0",
+      "platform": "Darwin arm64",
+      "seed": 0
+    },
+    "result": {
+      "train_images": 9600,
+      "train_identities": 400,
+      "test": "synthetic faces: 100 unseen identities, 1000 images",
+      "epochs": 15,
+      "batch_size": 128,
+      "processes": 1,
+      "models": {
+        "resnet_nano": {
+          "auc": 1.0,
+          "eer": 0.0021,
+          "tar@far=1e-2": 0.9995,
+          "tar@far=1e-3": 0.9951,
+          "final_train_loss": 0.0528,
+          "train_seconds": 149.0,
+          "pairs": 200000,
+          "genuine_pairs": 1827,
+          "parameters": 1259296,
+          "cpu_latency_ms_p50": 1.30515,
+          "receptive_field": {
+            "input": 128,
+            "untrained": {
+              "input": 128,
+              "support": 49,
+              "effective_95": 32
+            },
+            "trained": {
+              "input": 128,
+              "support": 49,
+              "effective_95": 37
+            }
+          }
+        },
+        "efficientnet_nano": {
+          "auc": 0.9952,
+          "eer": 0.0252,
+          "tar@far=1e-2": 0.8829,
+          "tar@far=1e-3": 0.3651,
+          "final_train_loss": 10.1225,
+          "train_seconds": 131.7,
+          "pairs": 200000,
+          "genuine_pairs": 1827,
+          "parameters": 739168,
+          "cpu_latency_ms_p50": 1.75158,
+          "receptive_field": {
+            "input": 128,
+            "untrained": {
+              "input": 128,
+              "support": 128,
+              "effective_95": 105
+            },
+            "trained": {
+              "input": 128,
+              "support": 128,
+              "effective_95": 115
+            }
+          }
+        },
+        "convnext_nano": {
+          "auc": 0.99,
+          "eer": 0.0406,
+          "tar@far=1e-2": 0.7323,
+          "tar@far=1e-3": 0.1965,
+          "final_train_loss": 10.634,
+          "train_seconds": 115.1,
+          "pairs": 200000,
+          "genuine_pairs": 1827,
+          "parameters": 1207968,
+          "cpu_latency_ms_p50": 0.964,
+          "receptive_field": {
+            "input": 128,
+            "untrained": {
+              "input": 128,
+              "support": 128,
+              "effective_95": 97
+            },
+            "trained": {
+              "input": 128,
+              "support": 128,
+              "effective_95": 120
+            }
+          }
+        },
+        "vit_nano": {
+          "auc": 0.9973,
+          "eer": 0.0208,
+          "tar@far=1e-2": 0.9453,
+          "tar@far=1e-3": 0.6081,
+          "final_train_loss": 10.0971,
+          "train_seconds": 33.2,
+          "pairs": 200000,
+          "genuine_pairs": 1827,
+          "parameters": 843008,
+          "cpu_latency_ms_p50": 0.66198,
+          "receptive_field": {
+            "input": 128,
+            "untrained": {
+              "input": 128,
+              "support": 128,
+              "effective_95": 123
+            },
+            "trained": {
+              "input": 128,
+              "support": 128,
+              "effective_95": 121
+            }
+          }
+        }
+      },
+      "promotion_gate": [
+        "resnet_nano: Version 1 is now production.",
+        "efficientnet_nano: Rejected: eer improved by -0.0231, need > 0.0.",
+        "convnext_nano: Rejected: eer improved by -0.0385, need > 0.0.",
+        "vit_nano: Rejected: eer improved by -0.0187, need > 0.0."
+      ]
+    }
+  },
+  "heads": {
+    "produced": {
+      "date": "2026-12-25",
+      "command": "python scripts/train_recognition.py",
+      "device": "mps",
+      "torch": "2.16.0",
+      "platform": "Darwin arm64",
+      "seed": 0
+    },
+    "result": {
+      "backbone": "resnet_nano",
+      "epochs": 15,
+      "batch_size": 128,
+      "models": {
+        "softmax": {
+          "auc": 0.9995,
+          "eer": 0.0083,
+          "tar@far=1e-2": 0.9929,
+          "tar@far=1e-3": 0.9316,
+          "final_train_loss": 0.0445,
+          "train_seconds": 136.6,
+          "pairs": 200000,
+          "genuine_pairs": 1827
+        },
+        "cosface": {
+          "auc": 1.0,
+          "eer": 0.0027,
+          "tar@far=1e-2": 1.0,
+          "tar@far=1e-3": 0.9929,
+          "final_train_loss": 0.032,
+          "train_seconds": 135.1,
+          "pairs": 200000,
+          "genuine_pairs": 1827
+        },
+        "arcface": {
+          "auc": 1.0,
+          "eer": 0.0021,
+          "tar@far=1e-2": 0.9995,
+          "tar@far=1e-3": 0.9951,
+          "final_train_loss": 0.0528,
+          "train_seconds": 135.6,
+          "pairs": 200000,
+          "genuine_pairs": 1827
+        }
+      }
+    }
+  },
+  "norms": {
+    "produced": {
+      "date": "2026-12-25",
+      "command": "python scripts/train_recognition.py",
+      "device": "mps",
+      "torch": "2.16.0",
+      "platform": "Darwin arm64",
+      "seed": 0
+    },
+    "result": {
+      "backbone": "resnet_nano",
+      "head": "cosface",
+      "epochs": 8,
+      "train_images": 2400,
+      "lr_rule": "1.5e-3 * sqrt(min(1, batch/64))",
+      "models": {
+        "batch @ batch 64": {
+          "auc": 0.9983,
+          "eer": 0.0181,
+          "tar@far=1e-2": 0.9529,
+          "tar@far=1e-3": 0.7887,
+          "final_train_loss": 2.1744,
+          "train_seconds": 17.9,
+          "pairs": 200000,
+          "genuine_pairs": 1827
+        },
+        "group @ batch 64": {
+          "auc": 0.9813,
+          "eer": 0.0672,
+          "tar@far=1e-2": 0.6404,
+          "tar@far=1e-3": 0.2195,
+          "final_train_loss": 8.5745,
+          "train_seconds": 17.8,
+          "pairs": 200000,
+          "genuine_pairs": 1827
+        },
+        "layer @ batch 64": {
+          "auc": 0.9558,
+          "eer": 0.1117,
+          "tar@far=1e-2": 0.4412,
+          "tar@far=1e-3": 0.1106,
+          "final_train_loss": 10.8013,
+          "train_seconds": 16.0,
+          "pairs": 200000,
+          "genuine_pairs": 1827
+        },
+        "none @ batch 64": {
+          "auc": 0.9787,
+          "eer": 0.0658,
+          "tar@far=1e-2": 0.4817,
+          "tar@far=1e-3": 0.121,
+          "final_train_loss": 7.9708,
+          "train_seconds": 15.4,
+          "pairs": 200000,
+          "genuine_pairs": 1827
+        },
+        "batch @ batch 4": {
+          "auc": 0.9983,
+          "eer": 0.0181,
+          "tar@far=1e-2": 0.9633,
+          "tar@far=1e-3": 0.7964,
+          "final_train_loss": 1.474,
+          "train_seconds": 32.3,
+          "pairs": 200000,
+          "genuine_pairs": 1827
+        },
+        "group @ batch 4": {
+          "auc": 0.9926,
+          "eer": 0.0389,
+          "tar@far=1e-2": 0.867,
+          "tar@far=1e-3": 0.5506,
+          "final_train_loss": 3.0761,
+          "train_seconds": 28.7,
+          "pairs": 200000,
+          "genuine_pairs": 1827
+        },
+        "layer @ batch 4": {
+          "auc": 0.982,
+          "eer": 0.0635,
+          "tar@far=1e-2": 0.7991,
+          "tar@far=1e-3": 0.4565,
+          "final_train_loss": 4.9257,
+          "train_seconds": 25.1,
+          "pairs": 200000,
+          "genuine_pairs": 1827
+        },
+        "none @ batch 4": {
+          "auc": 0.9966,
+          "eer": 0.0253,
+          "tar@far=1e-2": 0.9267,
+          "tar@far=1e-3": 0.6749,
+          "final_train_loss": 0.7889,
+          "train_seconds": 23.0,
+          "pairs": 200000,
+          "genuine_pairs": 1827
+        }
+      }
+    }
+  }
+}

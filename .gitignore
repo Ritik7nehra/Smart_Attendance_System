@@ -15,3 +15,15 @@ attendance.csv
 .idea/
 .DS_Store
 Thumbs.db
+
+# Experiment outputs and weights
+artifacts/
+runs/
+mlruns/
+mlflow.db
+*.pt
+*.onnx
+
+# Tool caches
+.pytest_cache/
+.ruff_cache/

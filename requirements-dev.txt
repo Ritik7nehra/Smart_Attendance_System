@@ -1,0 +1,5 @@
+-r requirements-full.txt
+pytest>=8
+httpx2>=2
+ruff>=0.8
+scikit-image>=0.24  # ships a public-domain face photo used by one smoke test

@@ -1,0 +1,5 @@
+*
+!app.py
+!requirements-server.txt
+!smart_attendance
+**/__pycache__

@@ -1,0 +1,18 @@
+services:
+  attendance:
+    build: .
+    ports:
+      - "127.0.0.1:8000:8000"   # this machine only; put TLS in front before going further
+    environment:
+      SA_API_KEY: ${SA_API_KEY:?set SA_API_KEY to a long random string}
+      SA_ALLOWED_HOSTS: ${SA_ALLOWED_HOSTS:-}
+    volumes:
+      - attendance-data:/data
+    restart: unless-stopped
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+volumes:
+  attendance-data:

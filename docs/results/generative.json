@@ -1,0 +1,286 @@
+{
+  "reference": {
+    "produced": {
+      "date": "2026-12-25",
+      "command": "python scripts/train_generative.py --only latent_diffusion",
+      "device": "mps",
+      "torch": "2.16.0",
+      "platform": "Darwin arm64",
+      "seed": 0
+    },
+    "result": {
+      "train_images": 10000,
+      "image_size": 32,
+      "judge_accuracy_on_real": {
+        "hair colour": 0.9885,
+        "background": 0.998,
+        "glasses": 0.9995,
+        "beard": 0.9955,
+        "hat": 0.9945,
+        "smiling": 0.5225
+      },
+      "real_vs_real": {
+        "samples": 2000,
+        "frechet_distance": 1.785,
+        "precision": 0.923,
+        "recall": 0.9
+      },
+      "uniform_noise": {
+        "samples": 2000,
+        "frechet_distance": 386.023,
+        "precision": 0.038,
+        "recall": 0.0
+      }
+    }
+  },
+  "vae": {
+    "produced": {
+      "date": "2026-12-25",
+      "command": "python scripts/train_generative.py",
+      "device": "mps",
+      "torch": "2.16.0",
+      "platform": "Darwin arm64",
+      "seed": 0
+    },
+    "result": {
+      "samples": 2000,
+      "frechet_distance": 104.177,
+      "precision": 0.3,
+      "recall": 0.463,
+      "sampling_ms_per_image": 0.027,
+      "train_seconds": 12.5,
+      "reconstruction_mse": 0.0199,
+      "final_train_loss": 101.7236,
+      "parameters": 742211
+    }
+  },
+  "gan": {
+    "produced": {
+      "date": "2026-12-25",
+      "command": "python scripts/train_generative.py",
+      "device": "mps",
+      "torch": "2.16.0",
+      "platform": "Darwin arm64",
+      "seed": 0
+    },
+    "result": {
+      "samples": 2000,
+      "frechet_distance": 48.708,
+      "precision": 0.241,
+      "recall": 0.571,
+      "sampling_ms_per_image": 0.017,
+      "train_seconds": 26.7,
+      "final_d_loss": 1.446,
+      "final_g_loss": 0.393,
+      "parameters": 296899
+    }
+  },
+  "autoencoder_from_prior": {
+    "produced": {
+      "date": "2026-12-25",
+      "command": "python scripts/train_generative.py --only latent_diffusion",
+      "device": "mps",
+      "torch": "2.16.0",
+      "platform": "Darwin arm64",
+      "seed": 0
+    },
+    "result": {
+      "samples": 2000,
+      "frechet_distance": 237.777,
+      "precision": 0.294,
+      "recall": 0.015,
+      "sampling_ms_per_image": 0.024,
+      "train_seconds": 11.0,
+      "reconstruction_mse": 0.0135,
+      "final_train_loss": 75.4361,
+      "parameters": 124299
+    }
+  },
+  "diffusion_ddim50": {
+    "produced": {
+      "date": "2026-12-25",
+      "command": "python scripts/train_generative.py",
+      "device": "mps",
+      "torch": "2.16.0",
+      "platform": "Darwin arm64",
+      "seed": 0
+    },
+    "result": {
+      "samples": 2000,
+      "frechet_distance": 69.269,
+      "precision": 0.185,
+      "recall": 0.497,
+      "sampling_ms_per_image": 10.437,
+      "train_seconds": 137.3,
+      "final_train_loss": 0.0545,
+      "parameters": 2221475
+    }
+  },
+  "samplers": {
+    "produced": {
+      "date": "2026-12-25",
+      "command": "python scripts/train_generative.py",
+      "device": "mps",
+      "torch": "2.16.0",
+      "platform": "Darwin arm64",
+      "seed": 0
+    },
+    "result": {
+      "ddpm_1000_steps": {
+        "samples": 500,
+        "frechet_distance": 77.388,
+        "precision": 0.504,
+        "recall": 0.396,
+        "sampling_ms_per_image": 215.24
+      },
+      "ddim_50_steps": {
+        "samples": 500,
+        "frechet_distance": 72.783,
+        "precision": 0.578,
+        "recall": 0.414,
+        "sampling_ms_per_image": 10.64
+      },
+      "ddim_10_steps": {
+        "samples": 500,
+        "frechet_distance": 70.736,
+        "precision": 0.57,
+        "recall": 0.404,
+        "sampling_ms_per_image": 2.23
+      }
+    }
+  },
+  "classifier_free_guidance": {
+    "produced": {
+      "date": "2026-12-25",
+      "command": "python scripts/train_generative.py",
+      "device": "mps",
+      "torch": "2.16.0",
+      "platform": "Darwin arm64",
+      "seed": 0
+    },
+    "result": {
+      "1.0": {
+        "attribute_agreement": {
+          "hair colour": 0.65,
+          "background": 0.561,
+          "glasses": 0.88,
+          "beard": 0.824,
+          "hat": 0.848,
+          "smiling": 0.527
+        },
+        "samples": 1000,
+        "frechet_distance": 42.33,
+        "precision": 0.408,
+        "recall": 0.811
+      },
+      "3.0": {
+        "attribute_agreement": {
+          "hair colour": 0.961,
+          "background": 0.966,
+          "glasses": 0.98,
+          "beard": 0.959,
+          "hat": 0.911,
+          "smiling": 0.527
+        },
+        "samples": 1000,
+        "frechet_distance": 15.166,
+        "precision": 0.687,
+        "recall": 0.875
+      }
+    }
+  },
+  "flow_matching": {
+    "produced": {
+      "date": "2026-12-25",
+      "command": "python scripts/train_generative.py",
+      "device": "mps",
+      "torch": "2.16.0",
+      "platform": "Darwin arm64",
+      "seed": 0
+    },
+    "result": {
+      "samples": 2000,
+      "frechet_distance": 74.547,
+      "precision": 0.339,
+      "recall": 0.654,
+      "sampling_ms_per_image": 11.862,
+      "train_seconds": 159.7,
+      "final_train_loss": 0.145,
+      "parameters": 2219427
+    }
+  },
+  "latent_diffusion": {
+    "produced": {
+      "date": "2026-12-25",
+      "command": "python scripts/train_generative.py --only latent_diffusion",
+      "device": "mps",
+      "torch": "2.16.0",
+      "platform": "Darwin arm64",
+      "seed": 0
+    },
+    "result": {
+      "samples": 2000,
+      "frechet_distance": 116.424,
+      "precision": 0.266,
+      "recall": 0.258,
+      "sampling_ms_per_image": 0.537,
+      "train_seconds": 16.4,
+      "attribute_agreement_guidance_3": {
+        "hair colour": 0.71,
+        "background": 0.949,
+        "glasses": 0.865,
+        "beard": 0.837,
+        "hat": 0.751,
+        "smiling": 0.49
+      },
+      "latent_clip": 7.05,
+      "vae_parameters": 124299,
+      "final_train_loss": 0.1963,
+      "parameters": 583588
+    }
+  },
+  "realnvp_on_latents": {
+    "produced": {
+      "date": "2026-12-25",
+      "command": "python scripts/train_generative.py",
+      "device": "mps",
+      "torch": "2.16.0",
+      "platform": "Darwin arm64",
+      "seed": 0
+    },
+    "result": {
+      "samples": 2000,
+      "frechet_distance": 149.767,
+      "precision": 0.228,
+      "recall": 0.324,
+      "sampling_ms_per_image": 0.043,
+      "train_seconds": 9.3,
+      "negative_log_likelihood_nats_per_dim": -0.5847,
+      "temperature": 0.8,
+      "parameters": 1579008
+    }
+  },
+  "vqvae_transformer": {
+    "produced": {
+      "date": "2026-12-25",
+      "command": "python scripts/train_generative.py",
+      "device": "mps",
+      "torch": "2.16.0",
+      "platform": "Darwin arm64",
+      "seed": 0
+    },
+    "result": {
+      "samples": 2000,
+      "frechet_distance": 52.9,
+      "precision": 0.415,
+      "recall": 0.467,
+      "sampling_ms_per_image": 1.725,
+      "train_seconds": 45.3,
+      "reconstruction_mse": 0.0179,
+      "codes_used": 128,
+      "codebook_size": 128,
+      "final_train_loss": 1.743,
+      "parameters": 348096
+    }
+  }
+}

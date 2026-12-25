@@ -1,0 +1,64 @@
+{
+  "intent_routing": {
+    "produced": {
+      "date": "2026-12-25",
+      "command": "python scripts/train_text.py",
+      "device": "cpu",
+      "torch": "2.16.0",
+      "platform": "Darwin arm64",
+      "seed": 0
+    },
+    "result": {
+      "training_questions": 1320,
+      "accuracy_on_training_templates": 1.0,
+      "paraphrase_questions": 50,
+      "transformer_classifier": {
+        "overall": 0.46,
+        "list_people": 0.5,
+        "attendance_on": 0.4,
+        "attendance_summary": 0.2,
+        "person_history": 0.3,
+        "late_arrivals": 0.9
+      },
+      "keyword_router": {
+        "overall": 0.7,
+        "list_people": 0.2,
+        "attendance_on": 1.0,
+        "attendance_summary": 1.0,
+        "person_history": 1.0,
+        "late_arrivals": 0.3
+      }
+    }
+  },
+  "tiny_gpt": {
+    "produced": {
+      "date": "2026-12-25",
+      "command": "python scripts/train_text.py",
+      "device": "cpu",
+      "torch": "2.16.0",
+      "platform": "Darwin arm64",
+      "seed": 0
+    },
+    "result": {
+      "parameters": 850944,
+      "final_train_loss": 0.9266,
+      "new_tokens": 200,
+      "threads": 4,
+      "speed": {
+        "with KV cache": {
+          "tokens_per_second": 2958.3
+        },
+        "without cache": {
+          "tokens_per_second": 419.6
+        }
+      },
+      "samples": [
+        "was NAME here on monday",
+        "show arriv come here on friday",
+        "did anyone come after 9:30 on 2026-03-02",
+        "who was late on 2026-03-02",
+        "who arrived after 9:30 last week"
+      ]
+    }
+  }
+}

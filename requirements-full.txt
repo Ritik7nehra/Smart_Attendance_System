@@ -1,0 +1,14 @@
+# Everything: API, agents, deep-learning lab.
+-r requirements.txt
+torch>=2.6
+torchvision>=0.21
+onnx>=1.17
+onnxruntime>=1.20
+onnxscript>=0.3
+fastapi>=0.115
+uvicorn>=0.32
+python-multipart>=0.0.12
+pillow>=10
+mcp>=2,<3
+anthropic>=2.25
+# Optional experiment tracking mirror (set SA_MLFLOW_URI): mlflow>=3

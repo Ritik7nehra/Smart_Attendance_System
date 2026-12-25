@@ -1,0 +1,51 @@
+{
+  "retrieval_and_zero_shot": {
+    "produced": {
+      "date": "2026-12-25",
+      "command": "python scripts/train_multimodal.py",
+      "device": "mps",
+      "torch": "2.16.0",
+      "platform": "Darwin arm64",
+      "seed": 0
+    },
+    "result": {
+      "train_pairs": 8000,
+      "test_images": 1000,
+      "candidate_captions": 400,
+      "epochs": 14,
+      "recall@1": 0.525,
+      "recall@5": 1.0,
+      "recall@10": 1.0,
+      "zero_shot": {
+        "hair": {
+          "accuracy": 0.992,
+          "chance": 0.2
+        },
+        "background": {
+          "accuracy": 1.0,
+          "chance": 0.2
+        },
+        "glasses": {
+          "accuracy": 1.0,
+          "chance": 0.5
+        },
+        "beard": {
+          "accuracy": 0.999,
+          "chance": 0.5
+        },
+        "hat": {
+          "accuracy": 0.998,
+          "chance": 0.5
+        },
+        "smiling": {
+          "accuracy": 0.532,
+          "chance": 0.5
+        }
+      },
+      "clip_style_score": {
+        "matching caption": 2.35,
+        "someone else's caption": 0.411
+      }
+    }
+  }
+}

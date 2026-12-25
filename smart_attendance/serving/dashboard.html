@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Smart Attendance</title>
+<style>
+  :root { color-scheme: light dark; --line: #8884; --muted: #888; --accent: #2f7d5b; --bad: #c0453b; }
+  body { font: 15px/1.5 system-ui, sans-serif; margin: 0 auto; max-width: 860px; padding: 24px 16px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  h2 { font-size: 16px; margin: 28px 0 8px; }
+  p.muted, .muted { color: var(--muted); }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }
+  .card { border: 1px solid var(--line); border-radius: 10px; padding: 14px; }
+  .card b { display: block; font-size: 28px; }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .bar { height: 6px; border-radius: 3px; background: var(--line); min-width: 80px; }
+  .bar i { display: block; height: 100%; border-radius: 3px; background: var(--accent); }
+  .bar i.low { background: var(--bad); }
+  input, button { font: inherit; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); }
+  button { cursor: pointer; }
+  form { display: flex; gap: 8px; }
+  [hidden] { display: none !important; }  /* the rule above would beat the attribute */
+  form input { flex: 1; }
+  pre { white-space: pre-wrap; border: 1px solid var(--line); border-radius: 10px; padding: 12px; }
+  #error { color: var(--bad); }
+</style>
+</head>
+<body>
+<h1>Smart Attendance</h1>
+<p class="muted" id="date"></p>
+<p id="error" role="alert"></p>
+<form id="keyform" hidden>
+  <input id="key" type="password" placeholder="API key" autocomplete="off">
+  <button>Connect</button>
+</form>
+
+<div class="cards">
+  <div class="card">Present today<b id="present">-</b></div>
+  <div class="card">Absent today<b id="absent">-</b></div>
+  <div class="card">School days, last 30 days<b id="days">-</b></div>
+</div>
+
+<h2>Arrivals today</h2>
+<table><thead><tr><th>Name</th><th class="num">Time</th></tr></thead><tbody id="arrivals"></tbody></table>
+
+<h2>Last 30 days, lowest attendance first</h2>
+<table><thead><tr><th>Name</th><th>Attendance</th><th class="num">Days</th></tr></thead>
+<tbody id="summary"></tbody></table>
+
+<h2>Ask</h2>
+<form id="ask">
+  <input id="question" placeholder="Who was late this week?" maxlength="2000" required>
+  <button>Ask</button>
+</form>
+<pre id="answer" hidden></pre>
+<p class="muted" id="mode"></p>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+
+async function api(path, options = {}) {
+  const headers = { "X-Requested-With": "dashboard", ...(options.headers || {}) };
+  const key = sessionStorage.getItem("sa-key");
+  if (key) headers["X-API-Key"] = key;
+  const response = await fetch(path, { ...options, headers });
+  if (response.status === 401) { $("keyform").hidden = false; }
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(body.detail || response.statusText);
+  return body;
+}
+
+// Names come from the database: always insert them as text, never as HTML.
+function row(cells) {
+  const tr = document.createElement("tr");
+  for (const [content, numeric] of cells) {
+    const td = document.createElement("td");
+    if (numeric) td.className = "num";
+    td.append(content);
+    tr.append(td);
+  }
+  return tr;
+}
+
+function fill(id, rows, emptyText) {
+  const body = $(id);
+  body.replaceChildren(...rows);
+  if (!rows.length) {
+    const tr = row([[emptyText]]);
+    tr.firstChild.colSpan = 3;
+    tr.firstChild.className = "muted";
+    body.append(tr);
+  }
+}
+
+function bar(rate) {
+  const outer = document.createElement("div");
+  const inner = document.createElement("i");
+  outer.className = "bar";
+  inner.style.width = `${Math.round(rate * 100)}%`;
+  if (rate < 0.75) inner.className = "low";
+  outer.title = `${Math.round(rate * 100)}%`;
+  outer.append(inner);
+  return outer;
+}
+
+async function refresh() {
+  try {
+    const [today, summary] = await Promise.all([api("/api/today"), api("/api/summary")]);
+    $("error").textContent = "";
+    $("keyform").hidden = true;
+    $("date").textContent = today.school_day ? today.date : `${today.date} - nothing recorded yet`;
+    $("present").textContent = today.present_count;
+    $("absent").textContent = today.absent_count;
+    $("days").textContent = summary.school_days;
+    fill("arrivals", today.present.map((p) => row([[p.name], [p.time, true]])), "No arrivals yet.");
+    fill("summary", summary.people.map((p) =>
+      row([[p.name], [bar(p.rate)], [`${p.days_present}/${p.school_days}`, true]])),
+      "No attendance in this period.");
+  } catch (error) {
+    $("error").textContent = error.message;
+  }
+}
+
+$("keyform").addEventListener("submit", (event) => {
+  event.preventDefault();
+  sessionStorage.setItem("sa-key", $("key").value);
+  refresh();
+});
+
+$("ask").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  $("answer").hidden = false;
+  $("answer").textContent = "Thinking...";
+  try {
+    const reply = await api("/api/ask", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ question: $("question").value }),
+    });
+    $("answer").textContent = reply.answer;
+    $("mode").textContent = `Answered by: ${reply.mode}`;
+  } catch (error) {
+    $("answer").textContent = error.message;
+  }
+});
+
+refresh();
+setInterval(refresh, 30000);
+</script>
+</body>
+</html>

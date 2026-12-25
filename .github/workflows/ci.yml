@@ -1,0 +1,41 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements*.txt
+      - name: Install CPU builds of PyTorch
+        run: pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
+      - name: Install dependencies
+        run: pip install -r requirements-dev.txt
+      - name: Lint
+        run: ruff check .
+      - name: Download the two face models (checksums are verified)
+        run: python app.py download-models
+      - name: Tests
+        run: pytest -q
+      - name: Smoke-run the experiment scripts
+        run: |
+          python scripts/train_liveness.py --quick
+          python scripts/train_recognition.py --quick --device cpu
+          python scripts/train_sequences.py --quick
+          python scripts/train_text.py --quick
+          python scripts/train_multimodal.py --quick --device cpu
+          python scripts/train_generative.py --quick --device cpu
+          python scripts/transfer_learning.py --quick --device cpu
+          python scripts/benchmark_inference.py --quick --device cpu

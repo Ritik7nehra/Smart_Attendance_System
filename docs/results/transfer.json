@@ -1,0 +1,103 @@
+{
+  "from_identity": {
+    "produced": {
+      "date": "2026-12-25",
+      "command": "python scripts/transfer_learning.py",
+      "device": "mps",
+      "torch": "2.16.0",
+      "platform": "Darwin arm64",
+      "seed": 0
+    },
+    "result": {
+      "test_images": 2000,
+      "always_guess_the_commonest": {
+        "hair colour": 0.225,
+        "background": 0.2045,
+        "glasses": 0.645,
+        "beard": 0.77,
+        "hat": 0.843,
+        "smiling": 0.4975
+      },
+      "accuracy_by_labelled_images": {
+        "100": {
+          "from scratch": {
+            "hair colour": 0.6555,
+            "background": 0.9935,
+            "glasses": 0.7925,
+            "beard": 0.737,
+            "hat": 0.8405,
+            "smiling": 0.493
+          },
+          "linear probe": {
+            "hair colour": 0.8285,
+            "background": 0.216,
+            "glasses": 0.975,
+            "beard": 0.89,
+            "hat": 0.736,
+            "smiling": 0.5
+          },
+          "fine-tune": {
+            "hair colour": 0.7605,
+            "background": 0.9905,
+            "glasses": 0.842,
+            "beard": 0.7695,
+            "hat": 0.852,
+            "smiling": 0.4815
+          }
+        },
+        "400": {
+          "from scratch": {
+            "hair colour": 0.958,
+            "background": 0.9985,
+            "glasses": 1.0,
+            "beard": 0.9075,
+            "hat": 0.9225,
+            "smiling": 0.4905
+          },
+          "linear probe": {
+            "hair colour": 0.912,
+            "background": 0.237,
+            "glasses": 0.9825,
+            "beard": 0.899,
+            "hat": 0.8405,
+            "smiling": 0.4935
+          },
+          "fine-tune": {
+            "hair colour": 0.972,
+            "background": 0.9985,
+            "glasses": 1.0,
+            "beard": 0.8795,
+            "hat": 0.912,
+            "smiling": 0.504
+          }
+        },
+        "2000": {
+          "from scratch": {
+            "hair colour": 0.984,
+            "background": 1.0,
+            "glasses": 1.0,
+            "beard": 0.981,
+            "hat": 0.9695,
+            "smiling": 0.51
+          },
+          "linear probe": {
+            "hair colour": 0.9285,
+            "background": 0.2825,
+            "glasses": 0.987,
+            "beard": 0.8935,
+            "hat": 0.843,
+            "smiling": 0.484
+          },
+          "fine-tune": {
+            "hair colour": 0.987,
+            "background": 1.0,
+            "glasses": 1.0,
+            "beard": 0.9585,
+            "hat": 0.96,
+            "smiling": 0.5105
+          }
+        }
+      }
+    }
+  }
+}

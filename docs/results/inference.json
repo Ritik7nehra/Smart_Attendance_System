@@ -1,0 +1,241 @@
+{
+  "runtimes": {
+    "produced": {
+      "date": "2026-12-25",
+      "command": "python scripts/benchmark_inference.py",
+      "device": "mps",
+      "torch": "2.16.0",
+      "platform": "Darwin arm64",
+      "seed": 0
+    },
+    "result": {
+      "model": "resnet_nano",
+      "onnx_parity_max_abs_difference": 7.152557373046875e-07,
+      "int8_calibration_images": 208,
+      "rows": {
+        "PyTorch CPU, 1 thread": {
+          "file_mb": null,
+          "eer": 0.0021,
+          "batch_1": {
+            "p50_ms": 3.19546,
+            "p95_ms": 6.33427,
+            "items_per_second": 312.9
+          },
+          "batch_32": {
+            "p50_ms": 86.9865,
+            "p95_ms": 147.23684,
+            "items_per_second": 367.9
+          }
+        },
+        "PyTorch CPU, 4 threads": {
+          "file_mb": null,
+          "eer": 0.0021,
+          "batch_1": {
+            "p50_ms": 2.18102,
+            "p95_ms": 3.10864,
+            "items_per_second": 458.5
+          },
+          "batch_32": {
+            "p50_ms": 40.5646,
+            "p95_ms": 58.79386,
+            "items_per_second": 788.9
+          }
+        },
+        "PyTorch MPS (GPU)": {
+          "file_mb": null,
+          "eer": 0.0021,
+          "batch_1": {
+            "p50_ms": 1.21392,
+            "p95_ms": 1.24843,
+            "items_per_second": 823.8
+          },
+          "batch_32": {
+            "p50_ms": 6.26969,
+            "p95_ms": 7.62151,
+            "items_per_second": 5103.9
+          }
+        },
+        "ONNX Runtime CPU, FP32": {
+          "file_mb": 5.11,
+          "eer": 0.0021,
+          "batch_1": {
+            "p50_ms": 2.20869,
+            "p95_ms": 3.59891,
+            "items_per_second": 452.8
+          },
+          "batch_32": {
+            "p50_ms": 64.14202,
+            "p95_ms": 115.47098,
+            "items_per_second": 498.9
+          }
+        },
+        "ONNX Runtime CPU, INT8 static": {
+          "file_mb": 1.36,
+          "eer": 0.0021,
+          "batch_1": {
+            "p50_ms": 0.54694,
+            "p95_ms": 0.7559,
+            "items_per_second": 1828.4
+          },
+          "batch_32": {
+            "p50_ms": 16.06254,
+            "p95_ms": 18.9419,
+            "items_per_second": 1992.2
+          }
+        },
+        "ONNX Runtime CoreML, FP32": {
+          "file_mb": 5.11,
+          "eer": 0.0021,
+          "batch_1": {
+            "p50_ms": 0.3199,
+            "p95_ms": 0.33994,
+            "items_per_second": 3126.0
+          },
+          "batch_32": {
+            "p50_ms": 1.65019,
+            "p95_ms": 1.95932,
+            "items_per_second": 19391.7
+          }
+        }
+      }
+    }
+  },
+  "vit_dynamic_int8": {
+    "produced": {
+      "date": "2026-12-25",
+      "command": "python scripts/benchmark_inference.py",
+      "device": "mps",
+      "torch": "2.16.0",
+      "platform": "Darwin arm64",
+      "seed": 0
+    },
+    "result": {
+      "FP32": {
+        "file_mb": 3.61,
+        "eer": 0.0208,
+        "batch_1": {
+          "p50_ms": 0.54608,
+          "p95_ms": 0.78704,
+          "items_per_second": 1831.2
+        },
+        "batch_32": {
+          "p50_ms": 12.4045,
+          "p95_ms": 22.67884,
+          "items_per_second": 2579.7
+        }
+      },
+      "INT8 dynamic": {
+        "file_mb": 1.0,
+        "eer": 0.0208,
+        "batch_1": {
+          "p50_ms": 0.49377,
+          "p95_ms": 0.65154,
+          "items_per_second": 2025.2
+        },
+        "batch_32": {
+          "p50_ms": 13.65956,
+          "p95_ms": 24.35457,
+          "items_per_second": 2342.7
+        }
+      }
+    }
+  },
+  "pruning": {
+    "produced": {
+      "date": "2026-12-25",
+      "command": "python scripts/benchmark_inference.py",
+      "device": "mps",
+      "torch": "2.16.0",
+      "platform": "Darwin arm64",
+      "seed": 0
+    },
+    "result": {
+      "model": "resnet_nano",
+      "method": "global L1, no fine-tuning",
+      "rows_by_sparsity": {
+        "0%": {
+          "eer": 0.0021,
+          "gzip_kb": 4585.1
+        },
+        "30%": {
+          "eer": 0.0021,
+          "gzip_kb": 3578.6
+        },
+        "50%": {
+          "eer": 0.0023,
+          "gzip_kb": 2778.9
+        },
+        "70%": {
+          "eer": 0.006,
+          "gzip_kb": 1880.1
+        },
+        "90%": {
+          "eer": 0.2846,
+          "gzip_kb": 908.4
+        }
+      }
+    }
+  },
+  "distillation": {
+    "produced": {
+      "date": "2026-12-25",
+      "command": "python scripts/benchmark_inference.py",
+      "device": "mps",
+      "torch": "2.16.0",
+      "platform": "Darwin arm64",
+      "seed": 0
+    },
+    "result": {
+      "student_epochs": 15,
+      "rows": {
+        "trained on labels only": {
+          "eer": 0.0179,
+          "parameters": 85672,
+          "cpu_ms_p50": 0.83746
+        },
+        "distilled from resnet_nano": {
+          "eer": 0.0071,
+          "parameters": 85672,
+          "cpu_ms_p50": 0.51587
+        },
+        "teacher (resnet_nano)": {
+          "eer": 0.0021,
+          "parameters": 1259296,
+          "cpu_ms_p50": 1.41802
+        }
+      }
+    }
+  },
+  "product_models": {
+    "produced": {
+      "date": "2026-12-25",
+      "command": "python scripts/benchmark_inference.py",
+      "device": "mps",
+      "torch": "2.16.0",
+      "platform": "Darwin arm64",
+      "seed": 0
+    },
+    "result": {
+      "YuNet detector, OpenCV CPU, 640x480": {
+        "p50_ms": 4.16935,
+        "p95_ms": 4.83515,
+        "items_per_second": 239.8
+      },
+      "SFace embedder, OpenCV CPU": {
+        "p50_ms": 5.67179,
+        "p95_ms": 6.81629,
+        "items_per_second": 176.3
+      },
+      "SFace embedder, ONNX Runtime CPU": {
+        "p50_ms": 3.85879,
+        "p95_ms": 4.01517,
+        "items_per_second": 259.1
+      },
+      "SFace embedder, ONNX Runtime CoreML": {
+        "p50_ms": 13.18288,
+        "p95_ms": 14.7908,
+        "items_per_second": 75.9
+      }
+    }
+  }
+}
