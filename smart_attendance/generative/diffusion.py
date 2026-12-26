@@ -199,11 +199,27 @@ class GaussianDiffusion(nn.Module):
         ``clip`` bounds the predicted clean sample. Keep it on: the first prediction divides
         by a signal fraction close to zero, so without a bound small errors explode. Use 1
         for pixels and the largest magnitude seen in training for latents."""
-        device = self.alpha_bar.device
-        x = torch.randn(shape, generator=generator).to(device)
+        x = torch.randn(shape, generator=generator).to(self.alpha_bar.device)
         times = torch.linspace(self.steps - 1, 0, sample_steps).round().long().tolist()
+        return self._ddim(x, times, condition, guidance, clip)
+
+    @torch.no_grad()
+    def reconstruct(self, x0, start: int = 250, sample_steps: int = 5, clip: float = 1.0,
+                    generator=None):
+        """Noise ``x0`` part of the way and denoise it again. What comes back is pulled
+        towards what the model saw in training. One noise pattern is shared by the batch,
+        so a picture's result does not depend on its neighbours."""
+        start = min(start, self.steps - 1)
+        noise = torch.randn((1, *x0.shape[1:]), generator=generator).to(x0.device)
+        t = torch.full((len(x0),), start, device=x0.device, dtype=torch.long)
+        x = self.add_noise(x0, t, noise.expand_as(x0))
+        times = torch.linspace(start, 0, sample_steps).round().long().tolist()
+        return self._ddim(x, times, None, 1.0, clip)
+
+    def _ddim(self, x, times, condition, guidance: float, clip: float):
+        device = x.device
         for index, step in enumerate(times):
-            t = torch.full((shape[0],), step, device=device, dtype=torch.long)
+            t = torch.full((len(x),), step, device=device, dtype=torch.long)
             noise = _guided(self.model, x, t, condition, guidance)
             x0 = self._predict_clean(x, step, noise, clip)
             a = self.alpha_bar[step]
@@ -231,7 +247,17 @@ class FlowMatching(nn.Module):
     def sample(self, shape, sample_steps: int = 50, generator=None):
         device = next(self.parameters()).device
         x = torch.randn(shape, generator=generator).to(device)
+        return self._integrate(x, 0.0, sample_steps)
+
+    @torch.no_grad()
+    def reconstruct(self, x1, start: float = 0.6, sample_steps: int = 5, generator=None):
+        """Move ``x1`` part of the way back to noise, then follow the velocity forward."""
+        noise = torch.randn((1, *x1.shape[1:]), generator=generator).to(x1.device)
+        return self._integrate((1 - start) * noise + start * x1, start, sample_steps)
+
+    def _integrate(self, x, start: float, sample_steps: int):
+        step = (1 - start) / sample_steps
         for index in range(sample_steps):
-            t = torch.full((shape[0],), index / sample_steps, device=device)
-            x = x + self.model(x, t * 1000) / sample_steps
+            t = torch.full((len(x),), start + index * step, device=x.device)
+            x = x + self.model(x, t * 1000) * step
         return x

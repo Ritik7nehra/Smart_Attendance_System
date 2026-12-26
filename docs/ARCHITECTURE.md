@@ -2,10 +2,10 @@
 
 Two parts share one package. The **product** is what takes attendance; it needs NumPy and
 OpenCV, plus FastAPI for the server. The **lab** is where the deep-learning techniques are
-implemented, trained and measured; it needs PyTorch and never touches the attendance data.
+implemented, trained and measured; its experiments in `scripts/` use generated data and never
+touch the attendance database.
 
-The one bridge is the liveness model: `train-liveness` produces a small LSTM that the
-product loads if PyTorch is installed, and falls back to a geometric score if not.
+The product can also use lab models, if PyTorch is installed. Attendance works without them.
 
 ## Product: from camera frame to attendance record
 
@@ -25,13 +25,38 @@ flowchart LR
 
 | Module | Role |
 |---|---|
-| `vision/detector.py`, `alignment.py`, `embedders.py` | Model wrappers. `--backend` picks SFace, a `torch:` checkpoint, or legacy dlib |
+| `vision/detector.py`, `alignment.py`, `embedders.py` | Model wrappers. `--backend` picks SFace, the registry's production model, a `torch:` or `onnx:` file, or legacy dlib |
 | `vision/matcher.py` | Best template per person; rejects below threshold or when two people are too close |
 | `vision/quality.py`, `enrollment.py` | Refuses blurry, dark, small, turned, mixed-person and duplicate enrollments |
 | `vision/tracker.py`, `pipeline.py` | Ties identity to a tracked face across frames; starts over if the face changes |
 | `vision/liveness.py` | Parallax features, turn challenge, classifier, and the simulator that trains it |
 | `db.py` | SQLite schema v2, migration from v1, deletion, safe CSV export |
 | `zoo.py` | The two published models, pinned by URL commit and SHA-256 |
+
+## Lab models inside the product
+
+```mermaid
+flowchart LR
+    photos[Consented photos] --> finetune[finetune: DDP + ArcFace] --> optimize[optimize: ONNX, INT8] --> registry[(Model registry)]
+    registry -- "--backend registry" --> embed[Embedder]
+    photos --> gatetrain[train-quality] --> gate[Quality gate]
+    gate --> loop[enroll / run / API]
+    templates[(Stored embeddings)] --> audit[audit: link prediction]
+    records[(Attendance records)] --> forecast[forecast: graph networks]
+    chosen[Photos you pick] --> search[search: image-text embeddings]
+```
+
+| Module | Role |
+|---|---|
+| `training/recognizer.py` | Holds out whole people, trains, compares with SFace, registers; production needs EER ≤ 15% and a lower EER than the current model on the same data |
+| `optimize/deploy.py` | ONNX export with a parity check, INT8, pruning, distillation; promotes the smallest variant within 0.001 EER of the original |
+| `insights/audit.py` | Predicts "same person" links between stored templates with a network trained on simulated galleries |
+| `insights/forecast.py` | Friends-who-arrive-together graph; picks whichever of five methods did best on the latest days |
+| `generative/anomaly.py` | A face is unusual if its reconstruction error or likelihood is far from that of good faces, in either direction |
+| `insights/search.py` | Ranks operator-provided photos against a description |
+
+The audit, forecast and search read; none of them changes a record. The quality gate can only
+make the product stricter: it rejects a face, never accepts one.
 
 ## Data
 
@@ -54,9 +79,9 @@ when they are deleted.
 
 | Interface | Writes? | Notes |
 |---|---|---|
-| CLI (`app.py`) | yes | `enroll`, `run`, `delete`, `export`, `list`, `calibrate`, `drift`, `serve`, `mcp`, `ask` |
+| CLI (`app.py`) | yes | Attendance commands plus the lab-model commands above |
 | HTTP API + dashboard | yes | API key for anything but loopback; custom header on writes; Host allowlist; upload limits |
-| MCP server | **no** | Five read-only tools over a read-only database connection |
+| MCP server | **no** | Seven read-only tools over a read-only database connection |
 | Assistant (`ask`) | **no** | Offline keyword router by default; Claude with the same tools only if opted in |
 
 The agent surfaces cannot enroll, delete or mark anyone. A prompt-injected name in the
@@ -64,9 +89,10 @@ database can at worst distort an answer, not change a record.
 
 ### Where data leaves the machine
 
-Nowhere, unless you choose `ask --claude` or set `SA_AGENT=claude`. Then the question and
-the tool results it needs (names, dates, times) are sent to the Claude API. Images and face
-templates are never exposed to any tool.
+Nowhere, unless you choose `ask --claude`, set `SA_AGENT=claude` or connect an MCP client.
+Then the question and the tool results it needs are sent to that model: names, dates, times,
+and audit findings or absence estimates if asked for. Images and face templates are never
+exposed to any tool.
 
 ## Lab
 

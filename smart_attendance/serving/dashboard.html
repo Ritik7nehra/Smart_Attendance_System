@@ -26,6 +26,12 @@
   form input { flex: 1; }
   pre { white-space: pre-wrap; border: 1px solid var(--line); border-radius: 10px; padding: 12px; }
   #error { color: var(--bad); }
+  #photos { flex: 1; }
+  .shots { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 8px; }
+  .shots figure { margin: 0; text-align: center; font-size: 13px; }
+  .shots img { width: 96px; height: 96px; object-fit: cover; border-radius: 8px; display: block; }
+  .stack { display: grid; gap: 8px; }
+  .stack > div { display: flex; gap: 8px; flex-wrap: wrap; }
 </style>
 </head>
 <body>
@@ -49,6 +55,29 @@
 <h2>Last 30 days, lowest attendance first</h2>
 <table><thead><tr><th>Name</th><th>Attendance</th><th class="num">Days</th></tr></thead>
 <tbody id="summary"></tbody></table>
+
+<h2>Likely absent next school day</h2>
+<button id="forecast" type="button">Estimate</button>
+<p class="muted" id="forecast-note"></p>
+<table id="risk-table" hidden><thead><tr><th>Name</th><th>Chance of absence</th><th class="num"></th></tr></thead>
+<tbody id="risk"></tbody></table>
+
+<h2>Check enrollments</h2>
+<button id="audit" type="button">Look for duplicates and wrong samples</button>
+<p class="muted" id="audit-note"></p>
+<ul id="findings"></ul>
+
+<h2>Find a photo by description</h2>
+<form id="search" class="stack">
+  <div><input id="photos" type="file" accept="image/*" multiple required></div>
+  <div><input id="query" placeholder="a face with glasses and red hair" maxlength="200" required>
+  <button>Search</button></div>
+</form>
+<p class="muted" id="search-note">Searches only the photos you choose here. They are not saved.</p>
+<div class="shots" id="shots"></div>
+
+<h2>Recognition model</h2>
+<p class="muted" id="model"></p>
 
 <h2>Ask</h2>
 <form id="ask">
@@ -129,6 +158,88 @@ $("keyform").addEventListener("submit", (event) => {
   event.preventDefault();
   sessionStorage.setItem("sa-key", $("key").value);
   refresh();
+  showModel();
+});
+
+async function showModel() {
+  try {
+    const info = await api("/api/models");
+    const live = info.embedders.find((m) => m.stage === "production");
+    const parts = [`In use: ${info.backend}`];
+    if (live) parts.push(`production model v${live.version}, error rate ${(live.metrics.eer * 100).toFixed(1)}%`);
+    parts.push(`quality gate: ${info.quality_gate || "off"}`);
+    $("model").textContent = parts.join(" · ");
+  } catch (error) {
+    $("model").textContent = error.message;
+  }
+}
+
+$("forecast").addEventListener("click", async () => {
+  $("forecast-note").textContent = "Working it out... the first time can take a while.";
+  try {
+    const report = await api("/api/forecast");
+    $("risk-table").hidden = !report.people.length;
+    fill("risk", report.people.slice(0, 10).map((p) =>
+      row([[p.name], [bar(p.risk)], [`${Math.round(p.risk * 100)}%`, true]])), "Nobody enrolled.");
+    // Here a long bar is the worrying case, the reverse of the attendance table.
+    $("risk").querySelectorAll(".bar i").forEach((i) => i.classList.add("low"));
+    $("forecast-note").textContent = report.note ||
+      `For ${report.target_date}, method: ${report.method}. An estimate, not evidence about anyone.`;
+  } catch (error) {
+    $("forecast-note").textContent = error.message;
+  }
+});
+
+$("audit").addEventListener("click", async () => {
+  $("audit-note").textContent = "Checking...";
+  $("findings").replaceChildren();
+  try {
+    const report = await api("/api/audit");
+    const lines = [
+      ...report.duplicates.map((d) => `Possibly one person under two names: ${d.names.join(" and ")}`),
+      ...report.suspect_samples.map((s) => `${s.name}, sample ${s.sample}, looks like ${s.looks_like}`),
+      ...report.unclear_samples.map((s) => `${s.name}, sample ${s.sample}, is unlike the others`),
+    ];
+    $("findings").replaceChildren(...lines.map((line) => {
+      const item = document.createElement("li");
+      item.textContent = line;
+      return item;
+    }));
+    $("audit-note").textContent = lines.length
+      ? "Leads to check with the people concerned, not proof. Nothing was changed."
+      : `Checked ${report.samples} sample(s): nothing stands out.`;
+  } catch (error) {
+    $("audit-note").textContent = error.message;
+  }
+});
+
+$("search").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const files = [...$("photos").files];
+  const form = new FormData();
+  form.append("query", $("query").value);
+  files.forEach((file) => form.append("images", file));
+  $("shots").replaceChildren();
+  $("search-note").textContent = "Searching...";
+  try {
+    const reply = await api("/api/search", { method: "POST", body: form });
+    $("shots").replaceChildren(...reply.results.slice(0, 8).map(({ index, score }) => {
+      const figure = document.createElement("figure");
+      const image = document.createElement("img");
+      const label = document.createElement("figcaption");
+      image.src = URL.createObjectURL(files[index]);
+      image.onload = () => URL.revokeObjectURL(image.src);
+      image.alt = files[index].name;
+      label.textContent = score.toFixed(2);
+      figure.append(image, label);
+      return figure;
+    }));
+    $("search-note").textContent = reply.drawn_faces_only
+      ? "This model learned from drawn faces; on real photographs it guesses."
+      : "Best matches first.";
+  } catch (error) {
+    $("search-note").textContent = error.message;
+  }
 });
 
 $("ask").addEventListener("submit", async (event) => {
@@ -149,6 +260,7 @@ $("ask").addEventListener("submit", async (event) => {
 });
 
 refresh();
+showModel();
 setInterval(refresh, 30000);
 </script>
 </body>

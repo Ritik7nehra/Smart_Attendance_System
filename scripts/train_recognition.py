@@ -14,8 +14,6 @@ import time
 
 import common  # noqa: I001  (puts the repository on sys.path)
 import torch
-from torch import nn
-from torch.nn import functional as F
 from torch.utils.data import TensorDataset
 
 from smart_attendance.mlops.evaluate import verification_report
@@ -26,27 +24,10 @@ from smart_attendance.models.heads import MarginHead, RecognitionNet
 from smart_attendance.models.receptive_field import measure
 from smart_attendance.optimize.benchmark import measure as latency
 from smart_attendance.training.engine import TrainConfig, Trainer
+from smart_attendance.training.recognizer import Augmented
 from smart_attendance.vision.embedders import save_torch_checkpoint
 
 NAMES = ("resnet_nano", "efficientnet_nano", "convnext_nano", "vit_nano")
-
-
-class Augmented(nn.Module):
-    """Random mirroring and a few pixels of shift, applied on the training device."""
-
-    def __init__(self, net: nn.Module):
-        super().__init__()
-        self.net = net
-
-    def forward(self, images, labels):
-        if self.training:
-            flip = torch.rand(len(images), 1, 1, 1, device=images.device) < 0.5
-            images = torch.where(flip, images.flip(-1), images)
-            side = images.shape[-1]
-            padded = F.pad(images, (4, 4, 4, 4), mode="replicate")
-            dx, dy = torch.randint(0, 9, (2,)).tolist()
-            images = padded[..., dy : dy + side, dx : dx + side]
-        return self.net(images, labels)
 
 
 def fit(experiment, backbone, train, test, *, head="arcface", epochs, batch_size, lr=1.5e-3,

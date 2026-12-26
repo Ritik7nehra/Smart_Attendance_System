@@ -39,3 +39,4 @@ jobs:
           python scripts/train_generative.py --quick --device cpu
           python scripts/transfer_learning.py --quick --device cpu
           python scripts/benchmark_inference.py --quick --device cpu
+          python scripts/evaluate_app_features.py --quick --device cpu

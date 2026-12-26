@@ -238,7 +238,7 @@ def test_lab_checkpoint_loads_as_an_app_recognizer(tmp_path):
     face = Face((20.0, 20.0, 80.0, 80.0),
                 np.array([[40, 50], [80, 50], [60, 70], [45, 85], [75, 85]], np.float32), 0.99)
     vector = embedder.embed(np.full((120, 120, 3), 128, np.uint8), face)
-    assert embedder.name == "torch:resnet_nano"
+    assert embedder.name.startswith("torch:resnet_nano:")
     assert vector.shape == (backbone.embedding_dim,)
     assert np.linalg.norm(vector) == pytest.approx(1.0, abs=1e-5)
 

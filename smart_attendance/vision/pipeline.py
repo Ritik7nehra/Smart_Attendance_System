@@ -24,7 +24,7 @@ class FaceResult:
     box: tuple[float, float, float, float]
     name: str | None
     score: float
-    # unknown | verifying | look_ahead | turn_left | turn_right | confirm |
+    # unknown | verifying | unclear | look_ahead | turn_left | turn_right | confirm |
     # marked | already_present | failed_liveness
     status: str
     track_id: int
@@ -75,7 +75,9 @@ class AttendancePipeline:
         source: str = "camera",
         clock: Callable[[], datetime] = datetime.now,
         challenge_factory: Callable[[], LivenessChallenge] | None = None,
+        gate=None,
     ):
+        self.gate = gate  # an optional generative QualityModel
         self.db = db
         self.detector = detector
         self.embedder = embedder
@@ -97,6 +99,10 @@ class AttendancePipeline:
         results = []
         for face, track_id in zip(faces, ids):
             track = self._tracks.setdefault(track_id, _Track())
+            if self._unclear(frame, face):  # no vote and no progress from this frame
+                status = track.status if track.done else "unclear"
+                results.append(FaceResult(face.box, track.name, float("nan"), status, track_id))
+                continue
             embedding = self.embedder.embed(frame, face)
             match = self.gallery.match(embedding)
             odd = track.embedding is not None and not self.gallery.similar(track.embedding,
@@ -113,6 +119,13 @@ class AttendancePipeline:
                 FaceResult(face.box, track.name, match.score, track.status, track_id)
             )
         return results
+
+    def _unclear(self, frame: np.ndarray, face: Face) -> bool:
+        """Only frontal faces are judged: the gate has not learned turned heads, and the
+        liveness challenge needs them."""
+        if self.gate is None or abs(yaw_proxy(face.landmarks)) > LOOK_AHEAD_YAW:
+            return False
+        return self.gate.unusual(frame, face)
 
     def _advance(self, track: _Track, face: Face, match: Match) -> None:
         track.votes.append(match.person_id)

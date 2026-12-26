@@ -1,0 +1,531 @@
+{
+  "audit": {
+    "produced": {
+      "date": "2026-12-25",
+      "command": "python scripts/evaluate_app_features.py --only audit",
+      "device": "mps",
+      "torch": "2.16.0",
+      "platform": "Darwin arm64",
+      "seed": 0
+    },
+    "result": {
+      "galleries_per_test": 500,
+      "methods": {
+        "threshold": {
+          "simulated": {
+            "duplicates": {
+              "precision": 0.801,
+              "recall": 0.92,
+              "f1": 0.857,
+              "planted": 351
+            },
+            "suspects": {
+              "precision": 0.516,
+              "recall": 0.881,
+              "f1": 0.651,
+              "planted": 470
+            }
+          },
+          "simulated, noisier": {
+            "duplicates": {
+              "precision": 0.887,
+              "recall": 0.738,
+              "f1": 0.806,
+              "planted": 351
+            },
+            "suspects": {
+              "precision": 0.205,
+              "recall": 0.84,
+              "f1": 0.33,
+              "planted": 470
+            }
+          },
+          "a face model's embeddings": {
+            "duplicates": {
+              "precision": 0.439,
+              "recall": 0.987,
+              "f1": 0.608,
+              "planted": 300
+            },
+            "suspects": {
+              "precision": 0.974,
+              "recall": 0.888,
+              "f1": 0.929,
+              "planted": 428
+            }
+          }
+        },
+        "mlp": {
+          "simulated": {
+            "duplicates": {
+              "precision": 0.978,
+              "recall": 0.877,
+              "f1": 0.925,
+              "planted": 351
+            },
+            "suspects": {
+              "precision": 0.651,
+              "recall": 0.953,
+              "f1": 0.774,
+              "planted": 470
+            }
+          },
+          "simulated, noisier": {
+            "duplicates": {
+              "precision": 0.923,
+              "recall": 0.858,
+              "f1": 0.889,
+              "planted": 351
+            },
+            "suspects": {
+              "precision": 0.215,
+              "recall": 0.974,
+              "f1": 0.352,
+              "planted": 470
+            }
+          },
+          "a face model's embeddings": {
+            "duplicates": {
+              "precision": 0.525,
+              "recall": 0.903,
+              "f1": 0.664,
+              "planted": 300
+            },
+            "suspects": {
+              "precision": 0.903,
+              "recall": 0.939,
+              "f1": 0.921,
+              "planted": 428
+            }
+          }
+        },
+        "gcn": {
+          "simulated": {
+            "duplicates": {
+              "precision": 0.906,
+              "recall": 0.877,
+              "f1": 0.891,
+              "planted": 351
+            },
+            "suspects": {
+              "precision": 0.511,
+              "recall": 0.9,
+              "f1": 0.652,
+              "planted": 470
+            }
+          },
+          "simulated, noisier": {
+            "duplicates": {
+              "precision": 0.853,
+              "recall": 0.829,
+              "f1": 0.841,
+              "planted": 351
+            },
+            "suspects": {
+              "precision": 0.17,
+              "recall": 0.932,
+              "f1": 0.287,
+              "planted": 470
+            }
+          },
+          "a face model's embeddings": {
+            "duplicates": {
+              "precision": 0.431,
+              "recall": 0.903,
+              "f1": 0.583,
+              "planted": 300
+            },
+            "suspects": {
+              "precision": 0.878,
+              "recall": 0.942,
+              "f1": 0.909,
+              "planted": 428
+            }
+          }
+        },
+        "sage": {
+          "simulated": {
+            "duplicates": {
+              "precision": 0.931,
+              "recall": 0.886,
+              "f1": 0.908,
+              "planted": 351
+            },
+            "suspects": {
+              "precision": 0.666,
+              "recall": 0.957,
+              "f1": 0.785,
+              "planted": 470
+            }
+          },
+          "simulated, noisier": {
+            "duplicates": {
+              "precision": 0.884,
+              "recall": 0.846,
+              "f1": 0.865,
+              "planted": 351
+            },
+            "suspects": {
+              "precision": 0.206,
+              "recall": 0.974,
+              "f1": 0.34,
+              "planted": 470
+            }
+          },
+          "a face model's embeddings": {
+            "duplicates": {
+              "precision": 0.518,
+              "recall": 0.907,
+              "f1": 0.659,
+              "planted": 300
+            },
+            "suspects": {
+              "precision": 0.895,
+              "recall": 0.935,
+              "f1": 0.914,
+              "planted": 428
+            }
+          }
+        },
+        "gat": {
+          "simulated": {
+            "duplicates": {
+              "precision": 0.932,
+              "recall": 0.895,
+              "f1": 0.913,
+              "planted": 351
+            },
+            "suspects": {
+              "precision": 0.511,
+              "recall": 0.915,
+              "f1": 0.655,
+              "planted": 470
+            }
+          },
+          "simulated, noisier": {
+            "duplicates": {
+              "precision": 0.867,
+              "recall": 0.838,
+              "f1": 0.852,
+              "planted": 351
+            },
+            "suspects": {
+              "precision": 0.175,
+              "recall": 0.94,
+              "f1": 0.295,
+              "planted": 470
+            }
+          },
+          "a face model's embeddings": {
+            "duplicates": {
+              "precision": 0.453,
+              "recall": 0.907,
+              "f1": 0.604,
+              "planted": 300
+            },
+            "suspects": {
+              "precision": 0.898,
+              "recall": 0.942,
+              "f1": 0.919,
+              "planted": 428
+            }
+          }
+        }
+      }
+    }
+  },
+  "absence_forecast": {
+    "produced": {
+      "date": "2026-12-25",
+      "command": "python scripts/evaluate_app_features.py --only forecast",
+      "device": "mps",
+      "torch": "2.16.0",
+      "platform": "Darwin arm64",
+      "seed": 0
+    },
+    "result": {
+      "schools": 5,
+      "chosen_each_time": [
+        "sage",
+        "sage",
+        "sage",
+        "sage",
+        "sage"
+      ],
+      "log_loss": {
+        "rate": {
+          "mean": 0.5021,
+          "std": 0.0124
+        },
+        "mlp": {
+          "mean": 0.4783,
+          "std": 0.0097
+        },
+        "gcn": {
+          "mean": 0.4839,
+          "std": 0.0122
+        },
+        "sage": {
+          "mean": 0.4742,
+          "std": 0.0108
+        },
+        "gat": {
+          "mean": 0.4839,
+          "std": 0.0129
+        }
+      }
+    }
+  },
+  "quality_gate": {
+    "produced": {
+      "date": "2026-12-25",
+      "command": "python scripts/evaluate_app_features.py --only gate",
+      "device": "mps",
+      "torch": "2.16.0",
+      "platform": "Darwin arm64",
+      "seed": 0
+    },
+    "result": {
+      "train_faces": 9600,
+      "test_faces": 400,
+      "models": {
+        "classic sharpness check": {
+          "auroc": {
+            "blurred": 1.0,
+            "half covered": 0.617,
+            "noisy": 0.0,
+            "too dark": 0.992,
+            "not a face (shuffled tiles)": 0.297
+          }
+        },
+        "vae": {
+          "auroc": {
+            "blurred": 0.507,
+            "half covered": 0.497,
+            "noisy": 0.755,
+            "too dark": 0.928,
+            "not a face (shuffled tiles)": 0.534
+          },
+          "auroc_if_only_high_is_bad": {
+            "blurred": 0.352,
+            "half covered": 0.297,
+            "noisy": 0.836,
+            "too dark": 0.938,
+            "not a face (shuffled tiles)": 0.577
+          },
+          "caught": {
+            "blurred": 0.01,
+            "half covered": 0.0,
+            "noisy": 0.068,
+            "too dark": 0.345,
+            "not a face (shuffled tiles)": 0.052
+          },
+          "good_faces_turned_away": 0.022,
+          "cpu_ms_per_face": 0.31,
+          "train_seconds": 11
+        },
+        "gan": {
+          "auroc": {
+            "blurred": 0.447,
+            "half covered": 0.539,
+            "noisy": 0.999,
+            "too dark": 0.511,
+            "not a face (shuffled tiles)": 0.995
+          },
+          "auroc_if_only_high_is_bad": {
+            "blurred": 0.492,
+            "half covered": 0.765,
+            "noisy": 1.0,
+            "too dark": 0.69,
+            "not a face (shuffled tiles)": 0.999
+          },
+          "caught": {
+            "blurred": 0.0,
+            "half covered": 0.0,
+            "noisy": 0.975,
+            "too dark": 0.0,
+            "not a face (shuffled tiles)": 0.845
+          },
+          "good_faces_turned_away": 0.003,
+          "cpu_ms_per_face": 0.21,
+          "train_seconds": 14
+        },
+        "diffusion": {
+          "auroc": {
+            "blurred": 0.866,
+            "half covered": 0.527,
+            "noisy": 0.999,
+            "too dark": 0.845,
+            "not a face (shuffled tiles)": 0.977
+          },
+          "auroc_if_only_high_is_bad": {
+            "blurred": 0.035,
+            "half covered": 0.571,
+            "noisy": 0.998,
+            "too dark": 0.037,
+            "not a face (shuffled tiles)": 0.983
+          },
+          "caught": {
+            "blurred": 0.0,
+            "half covered": 0.022,
+            "noisy": 0.998,
+            "too dark": 0.0,
+            "not a face (shuffled tiles)": 0.858
+          },
+          "good_faces_turned_away": 0.02,
+          "cpu_ms_per_face": 11.24,
+          "train_seconds": 76
+        },
+        "latent_diffusion": {
+          "auroc": {
+            "blurred": 0.874,
+            "half covered": 0.486,
+            "noisy": 1.0,
+            "too dark": 0.832,
+            "not a face (shuffled tiles)": 0.897
+          },
+          "auroc_if_only_high_is_bad": {
+            "blurred": 0.004,
+            "half covered": 0.557,
+            "noisy": 1.0,
+            "too dark": 0.014,
+            "not a face (shuffled tiles)": 0.921
+          },
+          "caught": {
+            "blurred": 0.0,
+            "half covered": 0.015,
+            "noisy": 1.0,
+            "too dark": 0.0,
+            "not a face (shuffled tiles)": 0.465
+          },
+          "good_faces_turned_away": 0.028,
+          "cpu_ms_per_face": 5.05,
+          "train_seconds": 22
+        },
+        "flow_matching": {
+          "auroc": {
+            "blurred": 0.769,
+            "half covered": 0.505,
+            "noisy": 0.998,
+            "too dark": 0.381,
+            "not a face (shuffled tiles)": 0.918
+          },
+          "auroc_if_only_high_is_bad": {
+            "blurred": 0.075,
+            "half covered": 0.545,
+            "noisy": 0.999,
+            "too dark": 0.387,
+            "not a face (shuffled tiles)": 0.94
+          },
+          "caught": {
+            "blurred": 0.0,
+            "half covered": 0.018,
+            "noisy": 0.998,
+            "too dark": 0.0,
+            "not a face (shuffled tiles)": 0.657
+          },
+          "good_faces_turned_away": 0.018,
+          "cpu_ms_per_face": 10.18,
+          "train_seconds": 76
+        },
+        "realnvp": {
+          "auroc": {
+            "blurred": 0.634,
+            "half covered": 0.995,
+            "noisy": 0.999,
+            "too dark": 0.552,
+            "not a face (shuffled tiles)": 1.0
+          },
+          "auroc_if_only_high_is_bad": {
+            "blurred": 0.26,
+            "half covered": 0.997,
+            "noisy": 1.0,
+            "too dark": 0.688,
+            "not a face (shuffled tiles)": 1.0
+          },
+          "caught": {
+            "blurred": 0.037,
+            "half covered": 0.983,
+            "noisy": 0.993,
+            "too dark": 0.04,
+            "not a face (shuffled tiles)": 1.0
+          },
+          "good_faces_turned_away": 0.015,
+          "cpu_ms_per_face": 0.23,
+          "train_seconds": 13
+        },
+        "vqvae": {
+          "auroc": {
+            "blurred": 0.587,
+            "half covered": 0.78,
+            "noisy": 0.98,
+            "too dark": 0.457,
+            "not a face (shuffled tiles)": 0.997
+          },
+          "auroc_if_only_high_is_bad": {
+            "blurred": 0.348,
+            "half covered": 0.849,
+            "noisy": 0.985,
+            "too dark": 0.446,
+            "not a face (shuffled tiles)": 0.997
+          },
+          "caught": {
+            "blurred": 0.018,
+            "half covered": 0.188,
+            "noisy": 0.81,
+            "too dark": 0.007,
+            "not a face (shuffled tiles)": 0.98
+          },
+          "good_faces_turned_away": 0.02,
+          "cpu_ms_per_face": 0.7,
+          "train_seconds": 20
+        }
+      }
+    }
+  },
+  "pipeline": {
+    "produced": {
+      "date": "2026-12-25",
+      "command": "python scripts/evaluate_app_features.py --only pipeline",
+      "device": "mps",
+      "torch": "2.16.0",
+      "platform": "Darwin arm64",
+      "seed": 0
+    },
+    "result": {
+      "data": "drawn faces: 100 held-out identities, 1000 images, 64px, seed 0",
+      "train_seconds": 139,
+      "rows": {
+        "trained (PyTorch)": {
+          "eer": 0.0021,
+          "file_mb": 5.07,
+          "decision": "Version 1 is now production."
+        },
+        "export: onnx-fp32": {
+          "eer": 0.0021,
+          "file_mb": 5.11,
+          "cpu_ms_p50": 1.29581,
+          "decision": null
+        },
+        "export: onnx-int8": {
+          "eer": 0.0021,
+          "file_mb": 1.36,
+          "cpu_ms_p50": 0.51348,
+          "decision": "Version 2 is now production."
+        },
+        "distil, then export: onnx-fp32": {
+          "eer": 0.0071,
+          "file_mb": 0.42,
+          "cpu_ms_p50": 0.20817,
+          "decision": null
+        },
+        "distil, then export: onnx-int8": {
+          "eer": 0.0072,
+          "file_mb": 0.17,
+          "cpu_ms_p50": 0.12229,
+          "decision": "No variant kept the error rate within 0.1 points of 0.21%; nothing was registered."
+        }
+      }
+    }
+  }
+}

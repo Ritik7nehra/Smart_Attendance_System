@@ -97,10 +97,11 @@ def sequence_batch(
 
 
 def co_attendance_edges(
-    rows: list[dict], window_minutes: int = 3, min_days: int = 3
+    rows: list[dict], window_minutes: int = 3, min_days: int = 3, min_share: float = 0.0
 ) -> tuple[list[str], np.ndarray]:
     """Build a friendship graph from real attendance records: an edge joins two people who
-    repeatedly arrived within ``window_minutes`` of each other."""
+    repeatedly arrived within ``window_minutes`` of each other. ``min_share`` also asks
+    for that on this fraction of the days both came, so a busy doorway links nobody."""
     from collections import Counter
     from datetime import datetime
 
@@ -119,6 +120,10 @@ def co_attendance_edges(
                 if (later - when).total_seconds() > window_minutes * 60:
                     break
                 together[tuple(sorted((person, other)))] += 1
-    pairs = [pair for pair, count in together.items() if count >= min_days]
+    came: dict[int, set[str]] = {}
+    for row in rows:
+        came.setdefault(index[row["name"]], set()).add(row["attendance_date"])
+    pairs = [(a, b) for (a, b), count in together.items()
+             if count >= min_days and count >= min_share * len(came[a] & came[b])]
     edges = np.array([p for a, b in pairs for p in ((a, b), (b, a))], dtype=np.int64)
     return names, edges.T.reshape(2, -1)

@@ -16,7 +16,6 @@ import numpy as np
 import torch
 from torch.nn import functional as F
 from torch.utils.data import TensorDataset
-from train_recognition import Augmented
 
 from smart_attendance import zoo
 from smart_attendance.config import Settings
@@ -28,6 +27,7 @@ from smart_attendance.optimize.compress import Distiller, global_prune
 from smart_attendance.optimize.export import export_onnx, onnx_session, parity, run_onnx
 from smart_attendance.optimize.quantize import quantize_dynamic_int8, quantize_static_int8
 from smart_attendance.training.engine import TrainConfig, Trainer
+from smart_attendance.training.recognizer import Augmented
 
 
 def error_rate(call, images: torch.Tensor, labels: torch.Tensor, batch: int = 250) -> float:
