@@ -6,7 +6,7 @@
 with a deep-learning lab whose models plug back into the app.**
 
 <a href="https://github.com/Ritik7nehra/Smart_Attendance_System/actions/workflows/ci.yml"><img src="https://github.com/Ritik7nehra/Smart_Attendance_System/actions/workflows/ci.yml/badge.svg" alt="CI status"></a>
-<img src="https://img.shields.io/badge/python-3.10%2B-3776AB" alt="Python 3.10 or newer">
+<img src="https://img.shields.io/badge/python-3.11%2B-3776AB" alt="Python 3.11 or newer">
 <a href="https://ritik7nehra-smart-attendance.hf.space"><img src="https://img.shields.io/badge/live%20demo-Hugging%20Face-ffcc4d" alt="Live demo on Hugging Face"></a>
 
 ### [▶ Try the live demo](https://ritik7nehra-smart-attendance.hf.space)
@@ -19,9 +19,15 @@ with a deep-learning lab whose models plug back into the app.**
 
 </div>
 
-| 0.21% | 4× faster | 98–100% | 186 tests |
-|:---:|:---:|:---:|:---:|
-| error rate of the best backbone trained here, on drawn faces | per face after INT8, in about a quarter of the file size | of covered, noisy and scrambled faces rejected by the quality gate | run in CI on pushes to `main` and pull requests |
+### What has been measured, and what has not
+
+| Question | Answer |
+|---|---|
+| How accurate is the recognizer the app runs (SFace) on real people? | **Not measured here.** Its [authors report 0.994](https://github.com/opencv/opencv_zoo/blob/main/models/face_recognition_sface/README.md) on the LFW benchmark. Measure your own with `python app.py evaluate` |
+| Does it work equally well across skin tones, ages and cameras? | **Not measured.** `evaluate` compares whatever conditions you give it |
+| Can the head-turn check be fooled? | **Yes**, by a replayed video. It has only been tested on simulated motion |
+| Do deletion, consent and corrections behave? | Covered by tests that run without any real face |
+| How good are the models trained in the lab? | Measured on **drawn faces and simulations only**: see [Results](#results) |
 
 Read [Privacy and limits](#privacy-and-limits) before enrolling anyone.
 
@@ -34,6 +40,7 @@ Read [Privacy and limits](#privacy-and-limits) before enrolling anyone.
 | 🧾 **Numbers come with their commands** | Scripts write results to JSON; [the report](docs/RESULTS.md) and the charts below are generated from it. |
 | 🎭 **Nobody's face is needed to try it** | The lab trains on drawn faces, simulated attendance and simulated head motion. |
 | 🏠 **Your data stays with you** | Face templates live in a local database. Attendance details reach an AI service only if you turn on Claude answers or connect an MCP client. |
+| 🙋 **Nobody has to give their face** | Anyone can be marked and corrected by hand, and the app keeps a history of who was added, changed or erased. |
 | 💬 **Four ways to ask** | Dashboard, command line, MCP server for AI assistants, and Claude tool use with an offline fallback. |
 
 ## How it works
@@ -87,6 +94,15 @@ $ python app.py ask "how was Omar Z. this week?"
 [offline keyword router]
 Omar Z., 2026-12-21 to 2026-12-26: present 5 day(s), absent 1 (2026-12-25).
 ```
+</details>
+
+<details>
+<summary><b>✋ Marked by hand</b>: for anyone without face data, or when the camera is wrong</summary>
+<br>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/corrections-dark.png">
+  <img src="docs/assets/readme/corrections-light.png" width="800" alt="Corrections page: a form to mark or remove a record by hand with a reason, a field to add someone without face data, and the start of the change history">
+</picture>
 </details>
 
 <details>
@@ -299,7 +315,7 @@ Not everything clever paid off, and that is worth knowing:
 
 ## Quick start
 
-Python 3.10 or newer.
+Python 3.11 or newer.
 
 ```bash
 git clone https://github.com/Ritik7nehra/Smart_Attendance_System.git
@@ -340,12 +356,51 @@ python app.py run --liveness                       # Q quits
 python app.py export --output attendance.csv
 ```
 
-Other commands: `list`, `delete --name "Jane Doe"` (erases that person's templates and
-records), `calibrate` (suggests a match threshold from your enrollments), `drift` (has the
-match score shifted lately?). Use `--camera 1` for a second webcam.
+Use `--camera 1` for a second webcam. If the webcam stops giving frames, `run` reopens it a
+few times and then exits with an error.
 
-`--liveness` works out of the box with a geometric check. With the lab's packages installed,
-`python app.py train-liveness` (about a minute) adds a learned LSTM on top of it.
+**Without face recognition.** For anyone who does not want it, or whom it fails:
+
+```bash
+python app.py add-person --name "Sam Lee"                       # no photo, no face data
+python app.py mark --name "Sam Lee" --reason "signed register"  # --date and --time optional
+python app.py unmark --name "Sam Lee" --date 2026-12-24         # remove a wrong record
+python app.py remove-face --name "Jane Doe"                     # erase the face, keep the records
+python app.py history                                           # who was added, changed or erased
+```
+
+**Looking after the data:**
+
+```bash
+python app.py backup --output backups/today.db   # safe while the camera is running
+python app.py restore backups/today.db           # people erased since stay erased
+python app.py purge --older-than 365             # your retention limit, in days
+python app.py delete --name "Jane Doe"           # erase templates and records
+```
+
+A backup holds names and face data. `delete` cannot reach copies you made, only the ones the
+app keeps; `restore` erases again anyone deleted since the backup was made.
+
+**Measuring recognition on your own people**, who have agreed to it:
+
+```bash
+python app.py evaluate --data photos/ --output report.json
+```
+
+Put each person's photos in `photos/<person>/`: the first five by name enroll, the rest are
+tested. Add folders such as `photos/<person>/dim/` or `.../glasses/` to compare conditions. It
+reports how often an enrolled person gets no name or the wrong one, and how often someone not
+enrolled is given a name, with intervals. The report holds counts, not names or photos. Keep the
+photos out of Git.
+
+Also: `list`, `calibrate` (suggests a match threshold from your enrollments) and `drift` (has
+the match score shifted lately?).
+
+`--liveness` asks for a head turn and checks that the nose moves like part of a real head.
+It stops turned photos in simulation but **not a replayed video**; see the
+[measured limits](docs/MODEL_CARD.md#known-limits). Three failed tries lock that person out
+for five minutes. `python app.py train-liveness` adds a learned LSTM as a second opinion, but
+in simulation it has never changed a decision.
 
 <details>
 <summary><b>Upgrading from the first version</b></summary>
@@ -378,8 +433,8 @@ python app.py ask "who was late this week?"  # works offline
 python app.py mcp                            # read-only MCP server over stdio
 ```
 
-The dashboard's pages are Overview, Attendance (with a page for each person), Forecast,
-Enrollment check, Photo search, Ask, Lab results, Model and How it works. Lab results reads
+The dashboard's pages are Overview, Attendance (with a page for each person), Corrections
+(mark by hand, and the history), Forecast, Enrollment check, Photo search, Ask, Lab results, Model and How it works. Lab results reads
 `docs/results/`, so it needs a copy of the repository; elsewhere it links to GitHub.
 
 <details>
@@ -388,12 +443,20 @@ Enrollment check, Photo search, Ask, Lab results, Model and How it works. Lab re
 Without `SA_API_KEY`, only requests from this machine are served, and writes need
 an `X-Requested-With` header, which stops other web pages from posting to your local
 server. To listen on the network set a long random `SA_API_KEY` (sent as `X-API-Key`), add
-your host name to `SA_ALLOWED_HOSTS`, and put TLS in front. Interactive docs are at
-`/docs`.
+your host name to `SA_ALLOWED_HOSTS`, and put TLS in front. Ten wrong keys from one address
+lock it out for a minute. Interactive docs are at `/docs` when no key is set, and off when
+one is. One key gives full access; there are no separate user accounts, so the history
+records that a change came through the API, not who made it.
 
-`POST /api/checkin` marks attendance from uploaded frames and has **no liveness check**:
-anyone holding the key can send a photo. Use it only from a supervised kiosk you trust, and
-use `run --liveness` where someone might cheat.
+| Route | Does |
+|---|---|
+| `GET /api/today`, `/summary`, `/attendance`, `/export.csv`, `/people`, `/history` | read |
+| `POST /api/enroll`, `POST /api/people`, `DELETE /api/people/{name}[/face]` | add and erase people |
+| `POST /api/attendance`, `POST /api/attendance/remove` | mark and unmark by hand |
+| `POST /api/identify`, `/api/search`, `/api/ask` | recognise, search, ask |
+
+`POST /api/checkin` marks attendance from uploaded frames. It has **no liveness check**, so it
+is **off** unless you set `SA_ALLOW_CHECKIN=1`: anyone holding the key could send a photo.
 </details>
 
 <details>
@@ -401,8 +464,10 @@ use `run --liveness` where someone might cheat.
 
 To let an MCP client such as Claude Desktop or Claude Code query attendance, point
 it at the virtualenv's Python with the arguments `/absolute/path/app.py mcp`. It can list,
-summarise, look up, run the enrollment audit and estimate absences; it cannot enroll, delete
-or mark.
+summarise and look up; it cannot enroll, delete or mark.
+
+The enrollment check and the absence forecast are guesses about individuals, so a client only
+gets them if you set `SA_ASSISTANT_INSIGHTS=1`.
 </details>
 
 <details>
@@ -410,8 +475,8 @@ or mark.
 
 `ask --claude`, or `SA_AGENT=claude` for the server, lets
 Claude choose among those read-only tools for questions the keyword router cannot handle.
-This sends the question, names, dates and times to the Claude API, including audit findings
-or absence estimates about named people if you ask for them, and costs money.
+This sends the question, names, dates and times to the Claude API, and costs money. Audit
+findings and absence estimates about named people are sent only with `SA_ASSISTANT_INSIGHTS=1`.
 
 ```bash
 ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart
@@ -431,14 +496,16 @@ SA_API_KEY="$(openssl rand -hex 24)" docker compose up --build
 ```
 
 The container starts with an empty data volume and no models. Fetch them once with
-`docker compose exec attendance python app.py download-models`.
+`docker compose exec attendance python app.py download-models`. Set `TZ` (for example
+`TZ=Asia/Kolkata`) so that "today" and arrival times are yours, not UTC.
 </details>
 
 <details>
 <summary><b>Hugging Face Space (the live demo)</b></summary>
 
 The live demo is [deploy/huggingface](deploy/huggingface/): a Gradio
-app on free ZeroGPU hardware that serves made-up data and refuses every write. It fetches this
+app on free ZeroGPU hardware that serves made-up data, refuses every write and accepts no
+pictures. It fetches this
 repository at the commit named in `app.py`, so change that line to publish newer code, then
 upload the folder's four files to the Space.
 </details>
@@ -466,8 +533,8 @@ python app.py run --quality-gate realnvp   # ignore faces the quality model find
 ```
 
 The audit and forecast are also on the dashboard, in `ask` ("any duplicate enrollments?",
-"who is likely to be absent tomorrow?") and in the MCP server. Photo search and the model in
-use are on the dashboard.
+"who is likely to be absent tomorrow?") and, if switched on, in the MCP server. Photo search
+and the model in use are on the dashboard.
 
 <details>
 <summary><b>What to expect from them</b></summary>
@@ -571,21 +638,29 @@ Read more: [why things are built this way](docs/STUDY_NOTES.md) ·
 | `SA_BACKEND` | `sface` | Face recognizer: `sface`, `registry`, `torch:<file>`, `onnx:<file>` or `dlib` |
 | `SA_QUALITY_GATE` | unset | Quality model that must accept a face, e.g. `realnvp` |
 | `SA_API_KEY`, `SA_ALLOWED_HOSTS` | unset | Network access to the API |
+| `SA_ALLOW_CHECKIN` | unset | `1` turns on `/api/checkin`, which has no liveness check |
 | `SA_AGENT` | unset | `claude` to let the server's `/api/ask` use Claude |
+| `SA_ASSISTANT_INSIGHTS` | unset | `1` also gives Claude and MCP clients the enrollment check and forecast |
 | `SA_MLFLOW_URI` | unset | Mirror training runs to MLflow |
 
 </details>
 
 ## Privacy and limits
 
-- Face templates are biometric data. Get explicit consent (`--consent` records it), offer a
-  non-biometric alternative, and follow the law where you are.
+- Face templates are biometric data. Enrolling requires `--consent`. Offer `add-person` to
+  anyone who says no, and follow the law where you are: some regulators have
+  [ordered face attendance to stop](https://ico.org.uk/action-weve-taken/enforcement/2024/02/serco-leisure-operating-limited-and-relevant-associated-trusts/)
+  where no real alternative was offered.
 - Everything stays on your machine unless you opt into Claude answers or connect an MCP
   client, which passes what it looks up to its own AI service. `data/` is ignored by
-  Git. The database is **not encrypted**; use full-disk encryption.
+  Git. The database is **not encrypted**; use full-disk encryption. The app makes it readable
+  by your user account only.
 - Liveness mainly stops still photos. A replayed video can get through.
 - Recognition can be wrong, and error rates can differ between groups of people. Keep a
   human check on anything that matters.
 - The audit and absence estimate name people. Do not act on either without checking.
 - The new camera flow has only been tested on image files, never on a live webcam. Try it
   with your own camera before relying on it.
+
+The [threat model](docs/SECURITY.md) and [data card](docs/DATA.md) say what is defended, what is
+stored and how to erase it.

@@ -103,7 +103,9 @@ class AttendanceTools:
         if len(after) != 5 or after[2] != ":" or not (after[:2] + after[3:]).isdigit():
             raise ValueError("after uses 24-hour HH:MM")
         first, last, rows, _ = self._range(self._db(), start, end)
-        late = [{"name": r["name"], "date": r["attendance_date"], "time": r["attended_at"][11:16]}
+        # A record typed by hand may carry the time it was typed, not the time of arrival.
+        late = [{"name": r["name"], "date": r["attendance_date"], "time": r["attended_at"][11:16],
+                 **({"by_hand": True} if r["source"] == "manual" else {})}
                 for r in rows if r["attended_at"][11:16] > after]
         return {"after": after, "start": first.isoformat(), "end": last.isoformat(),
                 "count": len(late), "arrivals": late[-MAX_ROWS:]}
@@ -158,6 +160,17 @@ def _tool(name: str, description: str, properties: dict, required: tuple = ()) -
         "input_schema": {"type": "object", "properties": properties,
                          "required": list(required), "additionalProperties": False},
     }
+
+
+# Guesses about individuals. An outside model gets these only if the operator says so.
+INSIGHT_TOOLS = frozenset({"enrolment_audit", "absence_risk"})
+
+
+def exposed_tools(settings: Settings) -> list[dict]:
+    """The tools to offer to a model that is not part of this program."""
+    if settings.assistant_insights:
+        return TOOL_DEFINITIONS
+    return [d for d in TOOL_DEFINITIONS if d["name"] not in INSIGHT_TOOLS]
 
 
 TOOL_DEFINITIONS = [

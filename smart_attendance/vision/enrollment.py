@@ -65,5 +65,9 @@ class EnrollmentSession:
         self.samples.append((vector, report.score))
         return True, f"Sample {len(self.samples)} captured."
 
-    def commit(self, consent: bool = False) -> int:
-        return self.db.enroll(self.name, self.embedder.name, self.samples, consent=consent)
+    def commit(self, consent: bool = False, actor: str = "app") -> int:
+        """Store the samples. Face data is never kept without the person's agreement."""
+        if not consent:
+            raise ValueError("Enrollment needs the person's consent; nothing was saved.")
+        return self.db.enroll(self.name, self.embedder.name, self.samples, consent=True,
+                              actor=actor)

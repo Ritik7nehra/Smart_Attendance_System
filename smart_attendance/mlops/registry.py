@@ -9,7 +9,7 @@ import json
 import os
 import re
 import shutil
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 from ..zoo import sha256_of
@@ -54,7 +54,7 @@ class ModelRegistry:
                 "params": params or {},
                 "data": data,
                 "git_commit": git_commit(),
-                "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                "created_at": datetime.now(UTC).isoformat(timespec="seconds"),
                 "stage": "candidate",
             }
         )

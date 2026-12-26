@@ -8,28 +8,42 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12", "3.13"]
+    env:
+      # 3.12 installs the tested versions; the others take the newest, to notice breakage.
+      PIP_CONSTRAINT: ${{ matrix.python-version == '3.12' && 'constraints.txt' || '' }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
-          python-version: "3.12"
+          python-version: ${{ matrix.python-version }}
           cache: pip
-          cache-dependency-path: requirements*.txt
+          cache-dependency-path: |
+            requirements*.txt
+            constraints.txt
       - name: Install CPU builds of PyTorch
         run: pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
       - name: Install dependencies
-        run: pip install -r requirements-dev.txt
+        run: pip install -r requirements-dev.txt pytest-cov
       - name: Lint
         run: ruff check .
       - name: Download the two face models (checksums are verified)
         run: python app.py download-models
-      - name: Tests
-        run: pytest -q
+      - name: Tests (the dashboard ones drive the runner's Chrome)
+        run: pytest -q --cov=smart_attendance --cov-report=term
       - name: Smoke-run the experiment scripts
+        if: matrix.python-version == '3.12'
         run: |
           python scripts/train_liveness.py --quick
           python scripts/train_recognition.py --quick --device cpu
@@ -40,3 +54,37 @@ jobs:
           python scripts/transfer_learning.py --quick --device cpu
           python scripts/benchmark_inference.py --quick --device cpu
           python scripts/evaluate_app_features.py --quick --device cpu
+
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install pip-audit
+      - name: Known vulnerabilities in the pinned versions
+        run: pip-audit --requirement constraints.txt --no-deps --disable-pip
+
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      SA_API_KEY: ci-only-not-a-secret
+      TZ: Asia/Kolkata
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build the image and wait until it is healthy
+        run: docker compose up --build --detach --wait --wait-timeout 120
+      - name: Check what it answers
+        run: |
+          status() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
+          base=http://127.0.0.1:8000
+          curl --fail --silent --show-error $base/health
+          test "$(status $base/api/people)" = 401
+          test "$(status -H "X-API-Key: $SA_API_KEY" $base/api/people)" = 200
+          test "$(status $base/docs)" = 404
+          test "$(docker compose exec -T attendance date +%Z)" = IST
+      - if: failure()
+        run: docker compose logs

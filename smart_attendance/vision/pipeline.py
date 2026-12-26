@@ -1,6 +1,8 @@
 """Frame-by-frame attendance: detect, track, recognise, check liveness, record."""
 from __future__ import annotations
 
+import logging
+import time
 from collections import Counter, deque
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -8,7 +10,7 @@ from typing import Callable
 
 import numpy as np
 
-from ..db import Database
+from ..db import Database, UnknownPerson
 from .detector import Face
 from .embedders import Embedder
 from .liveness import LivenessChallenge
@@ -17,6 +19,7 @@ from .quality import yaw_proxy
 from .tracker import IoUTracker
 
 LOOK_AHEAD_YAW = 0.15
+log = logging.getLogger(__name__)
 
 
 @dataclass
@@ -25,7 +28,7 @@ class FaceResult:
     name: str | None
     score: float
     # unknown | verifying | unclear | look_ahead | turn_left | turn_right | confirm |
-    # marked | already_present | failed_liveness
+    # marked | already_present | failed_liveness | locked
     status: str
     track_id: int
 
@@ -46,12 +49,15 @@ class _Track:
 def load_gallery(
     db: Database, embedder: Embedder, threshold: float | None, margin: float
 ) -> Gallery:
-    return Gallery(
+    revision = db.revision()  # read first: a change made meanwhile shows up as newer
+    gallery = Gallery(
         db.gallery(embedder.name),
         metric=embedder.metric,
         threshold=embedder.default_threshold if threshold is None else threshold,
         margin=margin if embedder.metric == "cosine" else 0.0,
     )
+    gallery.revision = revision
+    return gallery
 
 
 class AttendancePipeline:
@@ -61,6 +67,9 @@ class AttendancePipeline:
     a fresh frontal match to the same person afterwards. A frame whose face does not
     resemble the previous one is ignored, and two in a row start the track over, so nobody
     can begin with someone's photo, do the head turn themselves and swap the photo back.
+
+    The gallery is loaded again when faces or names change in the database, so someone
+    erased while the camera is running stops being recognised.
     """
 
     def __init__(
@@ -76,6 +85,10 @@ class AttendancePipeline:
         clock: Callable[[], datetime] = datetime.now,
         challenge_factory: Callable[[], LivenessChallenge] | None = None,
         gate=None,
+        refresh_seconds: float = 1.0,
+        max_failures: int = 3,
+        lockout_seconds: float = 300.0,
+        timer: Callable[[], float] = time.monotonic,
     ):
         self.gate = gate  # an optional generative QualityModel
         self.db = db
@@ -91,8 +104,50 @@ class AttendancePipeline:
         )
         self._tracker = IoUTracker()
         self._tracks: dict[int, _Track] = {}
+        self.refresh_seconds = refresh_seconds
+        self._next_refresh = 0.0
+        # Failed head-turn checks by person, not by track: taking a photo out of view and
+        # putting it back must not buy more tries.
+        self.max_failures = max_failures
+        self.lockout_seconds = lockout_seconds
+        self._timer = timer
+        self._failures: dict[int, list[float]] = {}
+
+    def _locked(self, person_id: int) -> bool:
+        since = self._timer() - self.lockout_seconds
+        recent = [t for t in self._failures.get(person_id, []) if t > since]
+        self._failures[person_id] = recent
+        return len(recent) >= self.max_failures
+
+    def _failed(self, track: _Track) -> None:
+        track.status = "failed_liveness"
+        self._failures.setdefault(track.person_id, []).append(self._timer())
+        if self._locked(track.person_id):
+            track.status = "locked"
+            log.warning("Liveness failed %d times for person #%d; no more tries for %.0f s.",
+                        self.max_failures, track.person_id, self.lockout_seconds)
+            self.db.log(self.source, "liveness-lock", person_id=track.person_id)
+
+    def refresh(self) -> bool:
+        """Reload the gallery if the stored faces changed. True if it did; every face in
+        view is then recognised from scratch."""
+        self._next_refresh = time.monotonic() + self.refresh_seconds
+        if self.db.revision() == self.gallery.revision:
+            return False
+        old = self.gallery
+        threshold = old.min_score if old.metric == "cosine" else -old.min_score
+        self.gallery = load_gallery(self.db, self.embedder, threshold, old.margin)
+        for track in self._tracks.values():
+            self._reset(track)
+            track.votes.clear()
+            track.embedding = None
+            track.odd_frames = 0
+        log.info("Reloaded the gallery: %d people", len(self.gallery))
+        return True
 
     def process(self, frame: np.ndarray) -> list[FaceResult]:
+        if time.monotonic() >= self._next_refresh:
+            self.refresh()
         faces = self.detector.detect(frame)
         ids = self._tracker.update([f.box for f in faces])
         self._tracks = {k: v for k, v in self._tracks.items() if k in self._tracker.active}
@@ -151,6 +206,12 @@ class AttendancePipeline:
             self._record(track, match.score, None)
             return
 
+        if self._locked(track.person_id):
+            track.status = "locked"
+            return
+        if track.status == "locked":  # the lockout has ended
+            self._reset(track)
+            return
         if track.status == "failed_liveness":
             track.failed_frames += 1
             if track.failed_frames > 60:
@@ -160,7 +221,7 @@ class AttendancePipeline:
             track.challenge = self._challenge_factory()
         state = track.challenge.update(face.landmarks)
         if state == "failed":
-            track.status = "failed_liveness"
+            self._failed(track)
         elif state == "passed":
             frontal = abs(yaw_proxy(face.landmarks)) <= LOOK_AHEAD_YAW
             if frontal and match.person_id == track.person_id:
@@ -171,9 +232,16 @@ class AttendancePipeline:
             track.status = state
 
     def _record(self, track: _Track, score: float, liveness: float | None) -> None:
-        added = self.db.mark_attendance(
-            track.person_id, score, liveness, self.source, self.clock()
-        )
+        if self.refresh():  # never record from a gallery that is out of date
+            return
+        try:
+            added = self.db.mark_attendance(
+                track.person_id, score, liveness, self.source, self.clock()
+            )
+        except UnknownPerson:  # erased in the instant since the check above
+            self._reset(track)
+            return
+        self._failures.pop(track.person_id, None)
         track.done = True
         track.status = "marked" if added else "already_present"
 

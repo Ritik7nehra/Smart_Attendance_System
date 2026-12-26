@@ -45,7 +45,9 @@ class FakeEmbedder:
 
 @pytest.fixture
 def settings(tmp_path, monkeypatch) -> Settings:
-    for name in ("SA_API_KEY", "SA_AGENT", "SA_ALLOWED_HOSTS", "SA_MLFLOW_URI", "SA_MODEL_DIR"):
+    for name in ("SA_API_KEY", "SA_AGENT", "SA_ALLOWED_HOSTS", "SA_MLFLOW_URI", "SA_MODEL_DIR",
+                 "SA_ALLOW_CHECKIN", "SA_ASSISTANT_INSIGHTS", "SA_MATCH_THRESHOLD",
+                 "SA_MATCH_MARGIN", "SA_DETECTOR_SCORE", "SA_BACKEND", "SA_QUALITY_GATE"):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("SA_DATA_DIR", str(tmp_path / "data"))
     return Settings(data_dir=tmp_path / "data", match_threshold=0.8, match_margin=0.05)

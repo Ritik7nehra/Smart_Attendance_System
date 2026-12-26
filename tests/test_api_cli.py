@@ -20,7 +20,8 @@ def files(person, count=1, field="images"):
                      "image/png")) for i in range(count)]
 
 
-def test_enroll_identify_checkin_and_report(settings):
+def test_enroll_identify_checkin_and_report(settings, monkeypatch):
+    monkeypatch.setenv("SA_ALLOW_CHECKIN", "1")
     client = client_for(settings)
     form = {"name": "Asha", "consent": "true"}
     enrolled = client.post("/api/enroll", data=form, files=files("asha", 3), headers=WRITE)

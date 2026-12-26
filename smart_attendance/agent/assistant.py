@@ -2,7 +2,8 @@
 
 Offline mode is a small keyword router: nothing leaves the machine. Claude mode sends
 the question and the tool results (names, dates, times) to the Anthropic API; face data
-is never available to the tools.
+is never available to the tools. The tools that guess things about individuals are offered
+to Claude only with SA_ASSISTANT_INSIGHTS=1.
 """
 from __future__ import annotations
 
@@ -12,7 +13,7 @@ from dataclasses import dataclass, field
 from datetime import date, timedelta
 
 from ..config import Settings
-from .tools import TOOL_DEFINITIONS, AttendanceTools
+from .tools import AttendanceTools, exposed_tools
 
 MODEL = "claude-opus-5-6"
 MAX_TURNS = 8
@@ -47,13 +48,15 @@ def ask_claude(
     messages: list[dict] = [{"role": "user", "content": question}]
     used: list[str] = []
     mode = f"claude ({model})"
+    offered = exposed_tools(tools.settings)
+    names = {d["name"] for d in offered}
     for _ in range(max_turns):
         try:
             response = client.beta.messages.create(
                 model=model,
                 max_tokens=16000,
                 system=SYSTEM.format(today=tools.today.isoformat()),
-                tools=TOOL_DEFINITIONS,
+                tools=offered,
                 messages=messages,
                 output_config={"effort": "medium"},
                 # If a safety classifier declines, let the API retry on a fallback model.
@@ -83,6 +86,8 @@ def ask_claude(
                     continue
                 used.append(block.name)
                 try:
+                    if block.name not in names:
+                        raise ValueError(f"The tool {block.name!r} is not available here.")
                     content, failed = tools.call(block.name, dict(block.input)), False
                 except (ValueError, RuntimeError, TypeError) as exc:
                     content, failed = str(exc), True
@@ -177,11 +182,16 @@ def route(question: str, tools: AttendanceTools) -> tuple[str, dict]:
     return "attendance_summary", dates
 
 
+def _sentence(text: str) -> str:
+    """End with one full stop, even after a name such as "Aarav K."."""
+    return text.rstrip(".") + "."
+
+
 def _describe(tool: str, result: dict) -> str:
     if tool == "enrolment_audit":
-        lines = [f"Possibly one person under two names: {' and '.join(d['names'])}."
+        lines = [_sentence(f"Possibly one person under two names: {' and '.join(d['names'])}")
                  for d in result["duplicates"][:20]]
-        lines += [f"{s['name']}, sample {s['sample']}, looks like {s['looks_like']}."
+        lines += [_sentence(f"{s['name']}, sample {s['sample']}, looks like {s['looks_like']}")
                   for s in result["suspect_samples"][:20]]
         lines += [f"{s['name']}, sample {s['sample']}, is unlike the others (often a poor photo)."
                   for s in result["unclear_samples"][:20]]
@@ -209,7 +219,8 @@ def _describe(tool: str, result: dict) -> str:
                 + (f" ({', '.join(result['absent_dates'][-10:])})"
                    if result["absent_dates"] else "") + ".")
     if tool == "late_arrivals":
-        lines = [f"{a['name']} {a['date']} {a['time']}" for a in result["arrivals"][-20:]]
+        lines = [f"{a['name']} {a['date']} {a['time']}" + (" (by hand)" if a.get("by_hand") else "")
+                 for a in result["arrivals"][-20:]]
         return (f"{result['count']} arrival(s) after {result['after']} between "
                 f"{result['start']} and {result['end']}" + (": " + "; ".join(lines)
                 if lines else "") + ".")

@@ -1,8 +1,8 @@
 """A public, read-only view of the dashboard, filled with made-up attendance.
 
 Nothing here is about a real person: the names, arrival times, face embeddings and photos
-are all generated. Visitors reach the routes that only read; enrolling, checking in,
-identifying and deleting are refused.
+are all generated. Visitors reach the routes that only read; anything that changes data or
+accepts a picture is refused. Photo search ranks only the drawn faces made here.
 """
 from __future__ import annotations
 
@@ -16,7 +16,9 @@ from datetime import date, datetime, time, timedelta
 
 import cv2
 import numpy as np
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import HTMLResponse, JSONResponse
+from starlette.requests import Request
 
 from smart_attendance.config import Settings
 from smart_attendance.db import Database
@@ -26,8 +28,10 @@ REPOSITORY = "https://github.com/Ritik7nehra/Smart_Attendance_System"
 CLIENT = "https://cdn.jsdelivr.net/npm/@gradio/client@2.9.0/dist/index.min.js"
 
 READ_ROUTES = {"/health", "/api/people", "/api/today", "/api/summary", "/api/attendance",
-               "/api/export.csv", "/api/forecast", "/api/audit", "/api/models", "/api/results"}
-ASK_ROUTES = {"/api/ask", "/api/search"}  # POST, but nothing they receive is stored
+               "/api/export.csv", "/api/forecast", "/api/audit", "/api/models", "/api/results",
+               "/api/history"}
+ASK_ROUTES = {"/api/ask"}  # POST, but nothing it receives is stored
+MAX_QUESTION_BYTES = 2048
 
 # Invented. The last one is the first person enrolled a second time, for the audit to find.
 NAMES = [
@@ -77,8 +81,10 @@ def seed(settings: Settings, today: date | None = None) -> None:
     database = Database(settings.db_path)
     with database.connect() as conn:
         conn.execute("DELETE FROM people")  # templates and attendance go with them
+        conn.execute("DELETE FROM audit_log")
     rng = np.random.default_rng(7)
-    ids = [database.enroll(name, "sface", [(v, None) for v in vectors], consent=True)
+    ids = [database.enroll(name, "sface", [(v, None) for v in vectors], consent=True,
+                           actor="demo")
            for name, vectors in zip(NAMES, _embeddings(rng, len(NAMES)))]
 
     days = [*_school_days(today, SCHOOL_DAYS), today]
@@ -99,6 +105,11 @@ def seed(settings: Settings, today: date | None = None) -> None:
             "INSERT INTO attendance(person_id, attended_at, attendance_date, score, source)"
             " VALUES (?, ?, ?, ?, ?)", rows)
         conn.execute("UPDATE people SET created_at = ?, consent_at = ?", (started, started))
+    # One correction by hand, so the history page has something to show.
+    last_day = datetime.combine(days[-2], time(9, 12))
+    for name in NAMES:
+        if database.mark_by_hand(name, last_day, "signed the paper register", actor="demo"):
+            break
 
 
 def train_search(settings: Settings, people: int = 250, per_person: int = 10,
@@ -178,7 +189,8 @@ _SEARCH_NOTE = (f"Searches {FACES} faces drawn for this demo, so no photo of a r
 
 # Read by the dashboard's script: where the sample faces are and what to say about them.
 _SETTINGS = f"""<script>
-window.saDemo = {{ faces: "demo/faces", searchNote: {json.dumps(_SEARCH_NOTE)} }};
+window.saDemo = {{ faces: "demo/faces", search: "demo/search", readOnly: true,
+                   searchNote: {json.dumps(_SEARCH_NOTE)} }};
 </script>
 """
 
@@ -248,6 +260,9 @@ class PublicDashboard:
         self.dashboard.state.api_key = None  # open to all: there is nothing private here
         self.page = render_page(gpu_training)
         self.faces = drawn_faces()
+        self.pictures = [cv2.imdecode(np.frombuffer(base64.b64decode(face), np.uint8),
+                                      cv2.IMREAD_COLOR) for face in self.faces]
+        self.search_lock = threading.Lock()
         self.seeded: date | None = None
         self.lock = threading.Lock()
         self._refresh()
@@ -268,6 +283,35 @@ class PublicDashboard:
             "Referrer-Policy": "no-referrer",
         })
 
+    def _rank(self, query: str) -> dict:
+        from smart_attendance.insights import search
+
+        with self.search_lock:
+            model = search.PhotoSearch.load(search.model_path(self.settings.model_dir))
+            ranked = model.rank(query, self.pictures)
+        return {"drawn_faces_only": model.synthetic,
+                "results": [{"index": i, "score": round(s, 4)} for i, s in ranked]}
+
+    async def _search(self, scope, receive, send):
+        """Rank the drawn faces against a description. No picture is ever accepted."""
+        body = b""
+        async for chunk in Request(scope, receive).stream():
+            body += chunk
+            if len(body) > MAX_QUESTION_BYTES:
+                return await JSONResponse({"detail": "Request is too large."}, 413)(
+                    scope, receive, send)
+        try:
+            query = json.loads(body)["query"]
+            if not isinstance(query, str):
+                raise TypeError
+            reply = JSONResponse(await run_in_threadpool(self._rank, query))
+        except (ValueError, KeyError, TypeError):
+            reply = JSONResponse({"detail": "Send a description of at most 200 characters."},
+                                 400)
+        except RuntimeError as exc:
+            reply = JSONResponse({"detail": str(exc)}, 503)
+        await reply(scope, receive, send)
+
     async def __call__(self, scope, receive, send):
         if scope["type"] != "http":
             return await self.app(scope, receive, send)
@@ -277,6 +321,8 @@ class PublicDashboard:
             return await self._demo_page()(scope, receive, send)
         if path == "/demo/faces" and reading:
             return await JSONResponse({"faces": self.faces})(scope, receive, send)
+        if path == "/demo/search" and method == "POST":
+            return await self._search(scope, receive, send)
         if path != "/health" and not path.startswith("/api/"):
             return await self.app(scope, receive, send)
         if not ((reading and path in READ_ROUTES) or (method == "POST" and path in ASK_ROUTES)):
