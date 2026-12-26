@@ -5,263 +5,933 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Smart Attendance</title>
 <style>
-  :root { color-scheme: light dark; --line: #8884; --muted: #888; --accent: #2f7d5b; --bad: #c0453b; }
-  body { font: 15px/1.5 system-ui, sans-serif; margin: 0 auto; max-width: 860px; padding: 24px 16px; }
-  h1 { font-size: 22px; margin: 0 0 4px; }
-  h2 { font-size: 16px; margin: 28px 0 8px; }
-  p.muted, .muted { color: var(--muted); }
-  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }
-  .card { border: 1px solid var(--line); border-radius: 10px; padding: 14px; }
-  .card b { display: block; font-size: 28px; }
-  table { border-collapse: collapse; width: 100%; }
-  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); }
-  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
-  .bar { height: 6px; border-radius: 3px; background: var(--line); min-width: 80px; }
-  .bar i { display: block; height: 100%; border-radius: 3px; background: var(--accent); }
-  .bar i.low { background: var(--bad); }
-  input, button { font: inherit; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); }
+  :root {
+    color-scheme: light;
+    --bg: #f5f7f9; --surface: #ffffff; --ink: #1f2328; --muted: #59636e; --line: #d9dee4;
+    --accent: #257de0; --accent-soft: #257de018; --accent-ink: #1b64be;
+    --quiet: #9aa4af; --warn: #9a5200; --bad: #b3362c;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      color-scheme: dark;
+      --bg: #0f1216; --surface: #171b21; --ink: #eef1f5; --muted: #9aa4af; --line: #2b323b;
+      --accent: #338ced; --accent-soft: #338ced26; --accent-ink: #84b9f3;
+      --quiet: #656d76; --warn: #e3a53a; --bad: #f08278;
+    }
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #0f1216; --surface: #171b21; --ink: #eef1f5; --muted: #9aa4af; --line: #2b323b;
+    --accent: #338ced; --accent-soft: #338ced26; --accent-ink: #84b9f3;
+    --quiet: #656d76; --warn: #e3a53a; --bad: #f08278;
+  }
+
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; font: 15px/1.5 system-ui, sans-serif; background: var(--bg); color: var(--ink); }
+  a { color: var(--accent-ink); }
+  h1 { font-size: 24px; margin: 0; }
+  h1:focus { outline: none; }
+  h2 { font-size: 15px; margin: 0 0 12px; }
+  .muted { color: var(--muted); }
+  .small { font-size: 13px; }
+
+  .shell { display: grid; grid-template-columns: 212px minmax(0, 1fr); min-height: 100vh; }
+  aside { position: sticky; top: 0; height: 100vh; padding: 20px 12px; display: flex;
+          flex-direction: column; gap: 16px; border-right: 1px solid var(--line);
+          background: var(--surface); }
+  .brand { font-weight: 700; font-size: 17px; text-decoration: none; color: var(--ink);
+           padding: 0 10px; white-space: nowrap; }
+  nav { display: flex; flex-direction: column; gap: 2px; }
+  nav a { padding: 8px 10px; border-radius: 8px; text-decoration: none; color: var(--ink);
+          white-space: nowrap; }
+  nav a:hover { background: var(--accent-soft); }
+  nav a[aria-current="page"] { background: var(--accent-soft); color: var(--accent-ink);
+                               font-weight: 600; }
+  #theme { margin-top: auto; }
+  main { padding: 28px clamp(16px, 4vw, 40px) 64px; max-width: 1040px; width: 100%; }
+  @media (max-width: 760px) {
+    .shell { display: block; }
+    aside { z-index: 3; height: auto; flex-direction: row; align-items: center; gap: 10px;
+            padding: 8px 10px; border-right: 0; border-bottom: 1px solid var(--line);
+            overflow-x: auto; }
+    .brand { display: none; }
+    nav { flex-direction: row; }
+    #theme { margin: 0 0 0 auto; white-space: nowrap; }
+  }
+
+  input, button { font: inherit; color: inherit; padding: 8px 12px; border-radius: 8px;
+                  border: 1px solid var(--line); background: var(--surface); max-width: 100%; }
   button { cursor: pointer; }
-  form { display: flex; gap: 8px; }
-  [hidden] { display: none !important; }  /* the rule above would beat the attribute */
-  form input { flex: 1; }
-  pre { white-space: pre-wrap; border: 1px solid var(--line); border-radius: 10px; padding: 12px; }
+  button:hover { border-color: var(--accent); }
+  button.primary { background: #1f6dc9; border-color: #1f6dc9; color: #fff; font-weight: 600; }
+  button:disabled { opacity: .55; cursor: progress; }
+  form, .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  form input[type="text"], form input[type="password"] { flex: 1; min-width: 200px; }
+
+  header.page { margin-bottom: 20px; }
+  header.page p { margin: 2px 0 0; color: var(--muted); }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px;
+           margin-bottom: 16px; }
+  .card, .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; }
+  .card { padding: 14px 16px; }
+  .card b { display: block; font-size: 28px; line-height: 1.25; }
+  .panel { padding: 16px 18px; margin-bottom: 16px; min-width: 0; }
+  .two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
+         gap: 16px; margin-bottom: 16px; }
+  .two > .panel { margin-bottom: 0; }
+  .scroll { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); }
+  tr:last-child td { border-bottom: 0; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  th button { border: 0; background: none; padding: 0; font-weight: 700; }
+  .flag { color: var(--warn); font-size: 13px; white-space: nowrap; }
+
+  .hbar { display: grid; grid-template-columns: min(210px, 36%) minmax(0, 1fr) 68px;
+          gap: 12px; align-items: center; padding: 4px 0; border-radius: 6px; }
+  .hbar > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .hbar > span:last-child { text-align: right; font-variant-numeric: tabular-nums;
+                            color: var(--muted); font-size: 13px; }
+  .track { position: relative; height: 10px; }
+  .track i { position: absolute; top: 0; left: 0; height: 100%; min-width: 2px;
+             background: var(--accent); border-radius: 0 4px 4px 0; }
+  .track.dots { margin: 0 6px; }
+  .track.dots::before { content: ""; position: absolute; left: 0; right: 0; top: 4px; height: 1px;
+                        background: var(--line); }
+  .track.dots i { width: 10px; min-width: 0; margin-left: -5px; border-radius: 50%; }
+  .track.dots u { position: absolute; top: 4px; height: 2px; background: var(--accent); }
+  .track.dots .other { background: var(--quiet); }
+  @media (max-width: 560px) {  /* the label gets its own line, so none is cut off */
+    .hbar { grid-template-columns: minmax(0, 1fr) 68px; row-gap: 2px; }
+    .hbar > span:first-child { grid-column: 1 / -1; white-space: normal; }
+  }
+  .mini { height: 6px; border-radius: 3px; background: var(--line); min-width: 60px; }
+  .mini i { display: block; height: 100%; border-radius: 3px; background: var(--accent); }
+
+  .chart { display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 4px 8px; }
+  .yaxis { display: flex; flex-direction: column; justify-content: space-between;
+           align-items: flex-end; font-size: 12px; color: var(--muted); margin: -8px 0; }
+  .plot { position: relative; height: 170px; touch-action: pan-y; }
+  .plot svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+  .plot svg * { vector-effect: non-scaling-stroke; }
+  .plot .grid { stroke: var(--line); }
+  .plot .area { fill: var(--accent-soft); }
+  .plot .line { fill: none; stroke: var(--accent); stroke-width: 2; }
+  .plot .cross { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--muted); }
+  .plot .point { position: absolute; width: 10px; height: 10px; margin: -5px; border-radius: 50%;
+                 background: var(--accent); border: 2px solid var(--surface); }
+  .xaxis { grid-column: 2; display: flex; justify-content: space-between; font-size: 12px;
+           color: var(--muted); }
+  details summary { cursor: pointer; color: var(--muted); font-size: 13px; margin-top: 10px; }
+
+  #tip { position: fixed; z-index: 10; transform: translate(-50%, -100%); pointer-events: none;
+         background: var(--ink); color: var(--surface); padding: 4px 9px; border-radius: 6px;
+         font-size: 13px; white-space: nowrap; }
+
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
+  .tiles a { display: block; text-decoration: none; color: var(--ink); background: var(--surface);
+             border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
+  .tiles a:hover { border-color: var(--accent); }
+  .tiles b { display: block; color: var(--accent-ink); }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+  .chips button { padding: 4px 12px; border-radius: 999px; font-size: 13px; }
+  .chat { display: flex; flex-direction: column; gap: 10px; margin-bottom: 12px; }
+  .msg { max-width: 92%; padding: 10px 14px; border-radius: 12px; white-space: pre-wrap;
+         overflow-wrap: anywhere; border: 1px solid var(--line); background: var(--surface); }
+  .msg.you { align-self: flex-end; background: var(--accent-soft); border-color: transparent; }
+  .msg small { display: block; color: var(--muted); margin-top: 4px; }
+  .gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+             gap: 12px; margin-top: 14px; }
+  .gallery figure { margin: 0; text-align: center; font-size: 13px; color: var(--muted); }
+  .gallery img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 10px;
+                 display: block; border: 3px solid transparent; }
+  .gallery .best img { border-color: var(--accent); }
+  .gallery .best { color: var(--ink); font-weight: 600; }
+  .calendar { display: grid; gap: 4px; max-width: 440px; align-items: center; }
+  .calendar > span { font-size: 12px; color: var(--muted); }
+  .day { height: 28px; border-radius: 6px; display: grid; place-items: center; font-size: 12px;
+         border: 1px solid var(--line); }
+  .day.in { background: var(--accent); border-color: var(--accent); }
+  .day.out { border: 2px solid var(--bad); color: var(--bad); font-weight: 700; }
+  .day.none { border-style: dashed; }
+  .names { display: flex; flex-wrap: wrap; gap: 6px; }
+  .names a { border: 1px solid var(--line); border-radius: 999px; padding: 2px 10px;
+             text-decoration: none; font-size: 13px; }
+  .step { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 12px;
+          margin-bottom: 14px; }
+  .step > b { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center;
+              background: var(--accent-soft); color: var(--accent-ink); }
+  code { background: var(--accent-soft); border-radius: 5px; padding: 1px 6px; font-size: 13px;
+         overflow-wrap: anywhere; }
   #error { color: var(--bad); }
-  #photos { flex: 1; }
-  .shots { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 8px; }
-  .shots figure { margin: 0; text-align: center; font-size: 13px; }
-  .shots img { width: 96px; height: 96px; object-fit: cover; border-radius: 8px; display: block; }
-  .stack { display: grid; gap: 8px; }
-  .stack > div { display: flex; gap: 8px; flex-wrap: wrap; }
+  #notice { border: 1px solid var(--accent); background: var(--accent-soft); border-radius: 12px;
+            padding: 10px 16px; margin-bottom: 18px; }
+  #notice p { margin: 0; }
+  #keyform { margin-bottom: 16px; }
 </style>
 </head>
 <body>
-<h1>Smart Attendance</h1>
-<p class="muted" id="date"></p>
-<p id="error" role="alert"></p>
-<form id="keyform" hidden>
-  <input id="key" type="password" placeholder="API key" autocomplete="off">
-  <button>Connect</button>
-</form>
-
-<div class="cards">
-  <div class="card">Present today<b id="present">-</b></div>
-  <div class="card">Absent today<b id="absent">-</b></div>
-  <div class="card">School days, last 30 days<b id="days">-</b></div>
+<div class="shell">
+  <aside>
+    <a class="brand" href="#/">Smart Attendance</a>
+    <nav id="nav" aria-label="Pages"></nav>
+    <button id="theme" type="button"></button>
+  </aside>
+  <main>
+    <div id="notice" hidden></div>
+    <p id="error" role="alert" hidden></p>
+    <form id="keyform" hidden>
+      <input id="key" type="password" placeholder="API key" aria-label="API key" autocomplete="off">
+      <button class="primary">Connect</button>
+    </form>
+    <div id="page"></div>
+  </main>
 </div>
+<div id="tip" role="tooltip" hidden></div>
 
-<h2>Arrivals today</h2>
-<table><thead><tr><th>Name</th><th class="num">Time</th></tr></thead><tbody id="arrivals"></tbody></table>
-
-<h2>Last 30 days, lowest attendance first</h2>
-<table><thead><tr><th>Name</th><th>Attendance</th><th class="num">Days</th></tr></thead>
-<tbody id="summary"></tbody></table>
-
-<h2>Likely absent next school day</h2>
-<button id="forecast" type="button">Estimate</button>
-<p class="muted" id="forecast-note"></p>
-<table id="risk-table" hidden><thead><tr><th>Name</th><th>Chance of absence</th><th class="num"></th></tr></thead>
-<tbody id="risk"></tbody></table>
-
-<h2>Check enrollments</h2>
-<button id="audit" type="button">Look for duplicates and wrong samples</button>
-<p class="muted" id="audit-note"></p>
-<ul id="findings"></ul>
-
-<h2>Find a photo by description</h2>
-<form id="search" class="stack">
-  <div><input id="photos" type="file" accept="image/*" multiple required></div>
-  <div><input id="query" placeholder="a face with glasses and red hair" maxlength="200" required>
-  <button>Search</button></div>
-</form>
-<p class="muted" id="search-note">Searches only the photos you choose here. They are not saved.</p>
-<div class="shots" id="shots"></div>
-
-<h2>Recognition model</h2>
-<p class="muted" id="model"></p>
-
-<h2>Ask</h2>
-<form id="ask">
-  <input id="question" placeholder="Who was late this week?" maxlength="2000" required>
-  <button>Ask</button>
-</form>
-<pre id="answer" hidden></pre>
-<p class="muted" id="mode"></p>
-
-<script>
+<script id="app">
 "use strict";
 const $ = (id) => document.getElementById(id);
+const demo = window.saDemo || {};
+const REPOSITORY = "https://github.com/Ritik7nehra/Smart_Attendance_System";
 
+// ------------------------------------------------------------------ building blocks
+// Names come from the database: they are only ever added as text, never parsed as HTML.
+function el(tag, props = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [key, value] of Object.entries(props)) {
+    if (value === false || value === null || value === undefined) continue;
+    if (key.startsWith("on")) node.addEventListener(key.slice(2), value);
+    else node.setAttribute(key, value === true ? "" : value);
+  }
+  node.append(...children.flat().filter((child) => child !== null && child !== undefined
+                                                   && child !== false));
+  return node;
+}
+
+function shape(tag, attrs) {
+  const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, value);
+  return node;
+}
+
+const header = (title, subtitle) => el("header", { class: "page" },
+  el("h1", { tabindex: "-1" }, title), el("p", {}, subtitle));
+const panel = (title, ...children) => el("section", { class: "panel" },
+  title ? el("h2", {}, title) : null, ...children);
+const stat = (label, value, detail) => el("div", { class: "card" }, label, el("b", {}, value),
+  el("span", { class: "muted small" }, detail || "\u00a0"));
+const note = (text) => el("p", { class: "muted" }, text);
+const external = (href, text) => el("a", { href, target: "_blank", rel: "noopener" }, text);
+const percent = (share) => `${Math.round(share * 100)}%`;
+const personLink = (name) => el("a", { href: `#/person/${encodeURIComponent(name)}` }, name);
+const nameFilter = () => el("input", { type: "text", placeholder: "Find a name",
+                                       "aria-label": "Find a name" });
+const miniBar = (share) => {
+  const fill = el("i");
+  fill.style.width = percent(share);
+  return el("div", { class: "mini", title: percent(share) }, fill);
+};
+
+function table(columns, rows, empty = "Nothing to show.") {
+  return el("div", { class: "scroll" }, el("table", {},
+    el("thead", {}, el("tr", {}, columns.map(([label, numeric]) =>
+      el("th", { class: numeric ? "num" : null }, label)))),
+    el("tbody", {}, rows.length
+      ? rows.map((cells) => el("tr", {}, cells.map((cell, i) =>
+          el("td", { class: columns[i][1] ? "num" : null }, cell))))
+      : el("tr", {}, el("td", { colspan: columns.length, class: "muted" }, empty)))));
+}
+
+function showTip(x, y, text) {
+  const tip = $("tip");
+  tip.textContent = text;
+  tip.hidden = false;
+  const half = tip.offsetWidth / 2;
+  tip.style.left = `${Math.min(Math.max(x, half + 4), innerWidth - half - 4)}px`;
+  tip.style.top = `${y - 8}px`;
+}
+const hideTip = () => { $("tip").hidden = true; };
+
+function tooltip(node, text) {
+  const show = () => {
+    const box = node.getBoundingClientRect();
+    showTip(box.left + box.width / 2, box.top, text);
+  };
+  if (!node.querySelector("a")) node.tabIndex = 0;
+  node.addEventListener("pointerenter", show);
+  node.addEventListener("focus", show);
+  node.addEventListener("pointerleave", hideTip);
+  node.addEventListener("blur", hideTip);
+  return node;
+}
+
+// Horizontal bars start at zero. Rows: {label, value, text? (the label in words)}.
+function bars(rows, shown, max) {
+  const top = max || Math.max(...rows.map((row) => row.value), 1e-9);
+  return el("div", {}, rows.map((row) => {
+    const fill = el("i");
+    fill.style.width = `${(row.value / top) * 100}%`;
+    return tooltip(el("div", { class: "hbar" }, el("span", {}, row.label),
+      el("span", { class: "track" }, fill), el("span", {}, shown(row.value))),
+      `${row.text || row.label}: ${shown(row.value)}`);
+  }));
+}
+
+// Dots carry the value by position, so the axis need not start at zero.
+function dots(rows, shown) {
+  const low = Math.min(...rows.map((r) => r.value - (r.error || 0)));
+  const high = Math.max(...rows.map((r) => r.value + (r.error || 0)));
+  const at = (value) => ((value - low) / (high - low || 1)) * 100;
+  return el("div", {}, rows.map((row) => {
+    const error = row.error || 0;
+    const tone = row.highlight ? null : "other";
+    const spread = el("u", { class: tone });
+    spread.style.left = `${at(row.value - error)}%`;
+    spread.style.width = `${at(row.value + error) - at(row.value - error)}%`;
+    const dot = el("i", { class: tone });
+    dot.style.left = `${at(row.value)}%`;
+    return tooltip(el("div", { class: "hbar" }, el("span", {}, row.label),
+      el("span", { class: "track dots" }, spread, dot), el("span", {}, shown(row.value))),
+      `${row.label}: ${shown(row.value)} ± ${shown(error)}`);
+  }));
+}
+
+// A single series over time, with a crosshair that follows the pointer or the arrow keys.
+function lineChart(points, unit) {
+  if (!points.length) return note("No attendance recorded yet.");
+  const top = Math.ceil(Math.max(...points.map((p) => p.value), 1) / 10) * 10;
+  const x = (i) => (points.length === 1 ? 50 : (i / (points.length - 1)) * 100);
+  const y = (value) => 100 - (value / top) * 100;
+  const line = points.map((p, i) => `${i ? "L" : "M"}${x(i)},${y(p.value)}`).join(" ");
+  const svg = shape("svg", { viewBox: "0 0 100 100", preserveAspectRatio: "none",
+                             "aria-hidden": "true" });
+  for (const level of [0, 50, 100]) {
+    svg.append(shape("line", { class: "grid", x1: 0, x2: 100, y1: level, y2: level }));
+  }
+  svg.append(shape("path", { class: "area",
+                             d: `${line} L${x(points.length - 1)},100 L${x(0)},100 Z` }));
+  svg.append(shape("path", { class: "line", d: line }));
+  const cross = el("div", { class: "cross", hidden: true });
+  const point = el("div", { class: "point", hidden: true });
+  const plot = el("div", { class: "plot", tabindex: "0", role: "img",
+    "aria-label": `Line chart of ${unit} per school day; the table below lists the values` },
+    svg, cross, point);
+  let current = points.length - 1;
+  const select = (i) => {
+    current = Math.min(Math.max(i, 0), points.length - 1);
+    const p = points[current];
+    cross.hidden = point.hidden = false;
+    cross.style.left = point.style.left = `${x(current)}%`;
+    point.style.top = `${y(p.value)}%`;
+    const box = plot.getBoundingClientRect();
+    showTip(box.left + (x(current) / 100) * box.width, box.top + (y(p.value) / 100) * box.height,
+            `${p.label}: ${p.value} ${unit}`);
+  };
+  const clear = () => { cross.hidden = point.hidden = true; hideTip(); };
+  plot.addEventListener("pointermove", (event) => {
+    const box = plot.getBoundingClientRect();
+    select(Math.round(((event.clientX - box.left) / box.width) * (points.length - 1)));
+  });
+  plot.addEventListener("pointerleave", clear);
+  plot.addEventListener("blur", clear);
+  plot.addEventListener("focus", () => select(current));
+  plot.addEventListener("keydown", (event) => {
+    const step = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
+    if (step) { event.preventDefault(); select(current + step); }
+  });
+  const heading = unit[0].toUpperCase() + unit.slice(1);
+  return el("div", {},
+    el("div", { class: "chart" },
+      el("div", { class: "yaxis" }, [top, top / 2, 0].map((v) => el("span", {}, String(v)))),
+      plot,
+      el("div", { class: "xaxis" }, el("span", {}, points[0].label),
+         el("span", {}, points[points.length - 1].label))),
+    el("details", {}, el("summary", {}, "Show as a table"),
+       table([["Day"], [heading, true]], points.map((p) => [p.label, String(p.value)]))));
+}
+
+// ------------------------------------------------------------------ data
 async function api(path, options = {}) {
   const headers = { "X-Requested-With": "dashboard", ...(options.headers || {}) };
-  const key = sessionStorage.getItem("sa-key");
+  let key = null;
+  try { key = sessionStorage.getItem("sa-key"); } catch { /* storage can be blocked */ }
   if (key) headers["X-API-Key"] = key;
   const response = await fetch(path, { ...options, headers });
-  if (response.status === 401) { $("keyform").hidden = false; }
+  if (response.status === 401) $("keyform").hidden = false;
+  if (options.raw && response.ok) return response;
   const body = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(body.detail || response.statusText);
+  if (!response.ok) {
+    throw new Error(typeof body.detail === "string" ? body.detail
+                    : `The request failed (${response.status}).`);
+  }
   return body;
 }
 
-// Names come from the database: always insert them as text, never as HTML.
-function row(cells) {
-  const tr = document.createElement("tr");
-  for (const [content, numeric] of cells) {
-    const td = document.createElement("td");
-    if (numeric) td.className = "num";
-    td.append(content);
-    tr.append(td);
+const isoDay = (date) => [date.getFullYear(), String(date.getMonth() + 1).padStart(2, "0"),
+                          String(date.getDate()).padStart(2, "0")].join("-");
+const fromIso = (text) => new Date(`${text}T12:00:00`);
+const daysBefore = (text, count) => {
+  const date = fromIso(text);
+  date.setDate(date.getDate() - count);
+  return isoDay(date);
+};
+const shortDay = (text) => fromIso(text).toLocaleDateString("en-GB",
+  { weekday: "short", day: "numeric", month: "short" });
+
+// ------------------------------------------------------------------ pages
+async function overviewPage(box) {
+  const today = await api("/api/today");
+  const [people, summary, rows] = await Promise.all([api("/api/people"), api("/api/summary"),
+    api(`/api/attendance?start=${daysBefore(today.date, 44)}&limit=10000`)]);
+  const average = summary.people.length
+    ? percent(summary.people.reduce((sum, p) => sum + p.rate, 0) / summary.people.length) : "–";
+  const perDay = new Map();
+  for (const row of rows) {
+    perDay.set(row.attendance_date, (perDay.get(row.attendance_date) || 0) + 1);
   }
-  return tr;
+  const points = [...perDay].sort().map(([day, value]) => ({ label: shortDay(day), value }));
+  const latest = [...today.present].reverse().slice(0, 6);
+  const tiles = [
+    ["forecast", "Who may be absent", "An estimate for the next school day."],
+    ["audit", "Enrollment check", "Find duplicate people and wrong face samples."],
+    ["search", "Photo search", "Describe a face and rank photos by it."],
+    ["ask", "Ask a question", "Plain-language answers from the records."],
+    ["results", "Lab results", "Measured charts from the deep-learning lab."],
+    ["about", "How it works", "From webcam frame to attendance record."],
+  ];
+  box.append(
+    header("Overview", today.school_day ? shortDay(today.date)
+           : `${shortDay(today.date)}: nothing recorded yet`),
+    el("div", { class: "cards" },
+      stat("Present today", String(today.present_count)),
+      stat("Absent today", String(today.absent_count)),
+      stat("Average attendance", average, "last 30 days"),
+      stat("Enrolled", String(people.length))),
+    panel("People present per school day", lineChart(points, "present")),
+    el("div", { class: "two" },
+      panel("Latest arrivals",
+        table([["Name"], ["Time", true]],
+              latest.map((p) => [personLink(p.name), p.time]), "No arrivals yet."),
+        el("p", { class: "small" }, el("a", { href: "#/attendance" }, "All attendance"))),
+      panel("Lowest attendance, last 30 days",
+        table([["Name"], ["Attendance"], ["Days", true]], summary.people.slice(0, 6).map((p) =>
+          [personLink(p.name), miniBar(p.rate), `${p.days_present}/${p.school_days}`]),
+          "No attendance in this period."))),
+    el("div", { class: "tiles" }, tiles.map(([page, title, text]) =>
+      el("a", { href: `#/${page}` }, el("b", {}, title),
+         el("span", { class: "muted small" }, text)))));
 }
 
-function fill(id, rows, emptyText) {
-  const body = $(id);
-  body.replaceChildren(...rows);
-  if (!rows.length) {
-    const tr = row([[emptyText]]);
-    tr.firstChild.colSpan = 3;
-    tr.firstChild.className = "muted";
-    body.append(tr);
+async function attendancePage(box) {
+  const [summary, now] = await Promise.all([api("/api/summary"), api("/api/today")]);
+
+  const dayBox = el("div");
+  const showDay = (day) => dayBox.replaceChildren(
+    note(day.school_day ? `${day.present_count} present, ${day.absent_count} absent`
+                        : "No attendance was recorded on this day."),
+    el("div", { class: "two" },
+      el("div", {}, table([["Name"], ["Arrived", true]],
+        day.present.map((p) => [personLink(p.name), p.time]), "No arrivals.")),
+      el("div", {}, el("h2", {}, "Absent"), day.absent.length
+        ? el("div", { class: "names" }, day.absent.map(personLink))
+        : note("Nobody."))));
+  const picker = el("input", { type: "date", value: now.date, max: now.date,
+                               "aria-label": "Day to show" });
+  picker.addEventListener("change", async () => {
+    if (!picker.value) return;
+    try { showDay(await api(`/api/today?day=${picker.value}`)); }
+    catch (error) { dayBox.replaceChildren(note(error.message)); }
+  });
+  showDay(now);
+
+  const filter = nameFilter();
+  const onlyLow = el("input", { type: "checkbox" });
+  let order = "rate";
+  let direction = 1;
+  const listBox = el("div");
+  const heading = (label, key) => el("th", {}, el("button", { type: "button", onclick: () => {
+    direction = order === key ? -direction : 1;
+    order = key;
+    showList();
+  } }, order === key ? `${label} ${direction > 0 ? "▲" : "▼"}` : label));
+  function showList() {
+    const wanted = filter.value.trim().toLowerCase();
+    const people = summary.people
+      .filter((p) => p.name.toLowerCase().includes(wanted) && (!onlyLow.checked || p.rate < 0.75))
+      .sort((a, b) => direction * (order === "name" ? a.name.localeCompare(b.name)
+                                                     : a.rate - b.rate));
+    listBox.replaceChildren(el("div", { class: "scroll" }, el("table", {},
+      el("thead", {}, el("tr", {}, heading("Name", "name"), heading("Attendance", "rate"),
+        el("th", { class: "num" }, "Days"), el("th", {}, ""))),
+      el("tbody", {}, people.length ? people.map((p) => el("tr", {},
+        el("td", {}, personLink(p.name)), el("td", {}, miniBar(p.rate)),
+        el("td", { class: "num" }, `${p.days_present}/${p.school_days}`),
+        el("td", {}, p.rate < 0.75 ? el("span", { class: "flag" }, "⚠ below 75%") : null)))
+        : el("tr", {}, el("td", { colspan: "4", class: "muted" }, "Nobody matches."))))));
   }
+  filter.addEventListener("input", showList);
+  onlyLow.addEventListener("change", showList);
+  showList();
+
+  const exportButton = el("button", { type: "button" }, "Download CSV");
+  exportButton.addEventListener("click", async () => {
+    try {
+      const reply = await api("/api/export.csv", { raw: true });
+      const link = el("a", { href: URL.createObjectURL(await reply.blob()),
+                             download: "attendance.csv" });
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    } catch (error) {
+      exportButton.textContent = error.message;
+    }
+  });
+
+  box.append(header("Attendance", "Any day, and everyone over the last 30 days"),
+    panel("One day", el("div", { class: "row" }, picker), dayBox),
+    panel("Everyone, last 30 days", el("div", { class: "row" }, filter,
+      el("label", {}, onlyLow, " only below 75%"), exportButton), listBox));
 }
 
-function bar(rate) {
-  const outer = document.createElement("div");
-  const inner = document.createElement("i");
-  outer.className = "bar";
-  inner.style.width = `${Math.round(rate * 100)}%`;
-  if (rate < 0.75) inner.className = "low";
-  outer.title = `${Math.round(rate * 100)}%`;
-  outer.append(inner);
-  return outer;
+async function personPage(box, name) {
+  const [people, now] = await Promise.all([api("/api/people"), api("/api/today")]);
+  const person = people.find((p) => p.name === name);
+  if (!person) {
+    box.append(header("Not found", "Nobody enrolled has that name."),
+               el("p", {}, el("a", { href: "#/attendance" }, "Back to attendance")));
+    return;
+  }
+  const rows = await api(`/api/attendance?start=${daysBefore(now.date, 55)}&limit=10000`);
+  const since = person.created_at.slice(0, 10);
+  const days = [...new Set(rows.map((r) => r.attendance_date))].sort()
+    .filter((day) => day >= since);
+  const mine = new Map(rows.filter((r) => r.name === name)
+    .map((r) => [r.attendance_date, r.attended_at.slice(11, 16)]));
+  const present = days.filter((day) => mine.has(day));
+  const times = present.map((day) => mine.get(day)).sort();
+
+  const weekday = (day) => (fromIso(day).getDay() + 6) % 7;  // Monday is 0
+  const monday = (day) => daysBefore(day, weekday(day));
+  const columns = [0, 1, 2, 3, 4, ...[5, 6].filter((n) => days.some((d) => weekday(d) === n))];
+  const calendar = el("div", { class: "calendar" }, el("span"), columns.map((n) =>
+    el("span", {}, ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"][n])));
+  calendar.style.gridTemplateColumns = `56px repeat(${columns.length}, minmax(0, 1fr))`;
+  for (const week of [...new Set(days.map(monday))]) {
+    calendar.append(el("span", {}, fromIso(week).toLocaleDateString("en-GB",
+      { day: "numeric", month: "short" })));
+    for (const n of columns) {
+      const day = daysBefore(week, -n);
+      if (day > now.date) { calendar.append(el("span")); continue; }
+      const state = !days.includes(day) ? "none" : mine.has(day) ? "in" : "out";
+      const text = { none: "no school recorded", in: `present, ${mine.get(day)}`,
+                     out: "absent" }[state];
+      const label = `${shortDay(day)}: ${text}`;
+      calendar.append(tooltip(el("div", { class: `day ${state}`, role: "img",
+        "aria-label": label }, state === "out" ? "✕" : ""), label));
+    }
+  }
+
+  box.append(header(name, `Enrolled ${shortDay(since)}. The last 8 weeks.`),
+    el("div", { class: "cards" },
+      stat("Attendance", days.length ? percent(present.length / days.length) : "–",
+           `${present.length} of ${days.length} school days`),
+      stat("Typical arrival", times.length ? times[Math.floor(times.length / 2)] : "–",
+           "median"),
+      stat("Last seen", present.length ? shortDay(present[present.length - 1]) : "–")),
+    panel("Calendar", calendar, el("p", { class: "muted small" },
+      "Filled: present. ✕: absent. Dashed: no school recorded.")),
+    panel("Recent arrivals", table([["Day"], ["Time", true]],
+      present.slice(-10).reverse().map((day) => [shortDay(day), mine.get(day)]),
+      "No arrivals in this period.")),
+    el("p", {}, el("a", { href: "#/attendance" }, "Back to attendance")));
 }
 
-async function refresh() {
+let forecastRequest = null;
+
+async function forecastPage(box) {
+  const out = el("div");
+  const status = note("The app compares several methods on recent days and uses the best one.");
+  const button = el("button", { type: "button", class: "primary" }, "Estimate");
+
+  function show(report) {
+    status.textContent = report.note
+      || `For ${shortDay(report.target_date)}, method: ${report.method}, from `
+      + `${report.history_days} school days. An estimate, not evidence about anyone.`;
+    button.textContent = "Estimate again";
+    if (!report.people.length) {
+      out.replaceChildren();
+      return;
+    }
+    const filter = nameFilter();
+    const all = el("button", { type: "button", hidden: report.people.length <= 12 });
+    const list = el("div");
+    let everyone = false;
+    const draw = () => {
+      const wanted = filter.value.trim().toLowerCase();
+      const found = report.people.filter((p) => p.name.toLowerCase().includes(wanted));
+      const rows = (everyone || wanted ? found : found.slice(0, 12)).map((p) =>
+        ({ label: personLink(p.name), value: p.risk, text: p.name }));
+      list.replaceChildren(rows.length ? bars(rows, percent, 1) : note("Nobody matches."));
+      all.textContent = everyone ? "Show the top 12" : `Show all ${report.people.length}`;
+    };
+    filter.addEventListener("input", draw);
+    all.addEventListener("click", () => { everyone = !everyone; draw(); });
+    draw();
+    const methods = Object.entries(report.comparison || {})
+      .map(([method, score]) => ({ value: score.log_loss,
+        label: method === report.method ? `✓ ${method} (used)` : method }))
+      .sort((a, b) => a.value - b.value);
+    out.replaceChildren(
+      panel("Chance of absence", el("div", { class: "row" }, filter, all), list),
+      methods.length ? panel("How the method was chosen",
+        note("Log loss on the most recent days, which the networks were not fitted on. "
+             + "Lower is better."),
+        bars(methods, (v) => v.toFixed(4))) : "");
+  }
+
+  async function run(fresh) {
+    if (fresh || !forecastRequest) forecastRequest = api("/api/forecast");
+    button.disabled = true;
+    status.textContent = "Working it out. The first time can take a minute…";
+    try {
+      show(await forecastRequest);
+    } catch (error) {
+      forecastRequest = null;
+      status.textContent = error.message;
+    }
+    button.disabled = false;
+  }
+
+  button.addEventListener("click", () => run(true));
+  box.append(header("Who may be absent", "An estimate for the next school day"),
+             el("div", { class: "row" }, button), status, out);
+  if (forecastRequest) run(false);
+}
+
+let auditReport = null;
+
+async function auditPage(box) {
+  const out = el("div");
+  const button = el("button", { type: "button", class: "primary" }, "Run the check");
+  const finding = (title, detail, ...names) => panel(title,
+    el("p", {}, names.flatMap((name, i) => [i ? " and " : "", personLink(name)])),
+    el("p", { class: "muted small" }, detail));
+
+  function show(report) {
+    const found = [
+      ...report.duplicates.map((d) => finding("Possibly one person under two names",
+        `Confidence ${percent(d.confidence)}, mean similarity ${d.mean_similarity}`, ...d.names)),
+      ...report.suspect_samples.map((s) => finding("A sample that looks like someone else",
+        `Sample ${s.sample} of the first person looks like the second. Confidence `
+        + percent(s.confidence), s.name, s.looks_like)),
+      ...report.unclear_samples.map((s) => finding("A sample unlike the others",
+        `Sample ${s.sample}, often a poor photo.`, s.name)),
+    ];
+    const outcome = found.length
+      ? "These are leads to check with the people concerned, not proof. Nothing was changed."
+      : "Nothing stands out.";
+    out.replaceChildren(
+      note(report.samples < 2 ? "There are not enough face samples to compare yet."
+        : `Checked ${report.samples} face samples of ${report.people} people with the `
+          + `${report.method} method. ${outcome}`),
+      el("div", { class: "two" }, found));
+    button.textContent = "Run again";
+  }
+
+  button.addEventListener("click", async () => {
+    button.disabled = true;
+    out.replaceChildren(note("Checking…"));
+    try {
+      auditReport = await api("/api/audit");
+      show(auditReport);
+    } catch (error) {
+      out.replaceChildren(note(error.message));
+    }
+    button.disabled = false;
+  });
+  box.append(header("Enrollment check",
+      "One face under two names, or another person's face among someone's samples"),
+    note("A graph network looks at how similar every stored face sample is to every other."),
+    el("p", {}, button), out);
+  if (auditReport) show(auditReport);
+}
+
+const searchState = { files: [], results: null, query: "" };
+
+async function searchPage(box) {
+  if (demo.faces && !searchState.files.length) {
+    const { faces } = await (await fetch(demo.faces)).json();
+    searchState.files = faces.map((data, i) => new File(
+      [Uint8Array.from(atob(data), (c) => c.charCodeAt(0))], `drawn-face-${i + 1}.png`,
+      { type: "image/png" }));
+  }
+  const gallery = el("div", { class: "gallery" });
+  const status = note(demo.searchNote
+    || "Searches only the photos you choose here. They are not saved.");
+  const query = el("input", { type: "text", value: searchState.query, maxlength: "200",
+    required: true, placeholder: "a face with glasses and red hair",
+    "aria-label": "Description" });
+  const button = el("button", { class: "primary" }, "Search");
+
+  function draw() {
+    const files = searchState.files;
+    const order = searchState.results
+      ? searchState.results.map((r) => ({ file: files[r.index], score: r.score }))
+      : files.map((file) => ({ file }));
+    gallery.replaceChildren(...order.map(({ file, score }, rank) => {
+      const image = el("img", { alt: file.name });
+      image.src = URL.createObjectURL(file);
+      image.onload = () => URL.revokeObjectURL(image.src);
+      const best = score !== undefined && rank < 3;
+      return el("figure", { class: best ? "best" : null }, image, el("figcaption", {},
+        score === undefined ? "" : `${best ? `#${rank + 1} · ` : ""}${score.toFixed(2)}`));
+    }));
+  }
+
+  const form = el("form", {}, query, button);
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (button.disabled) return;
+    if (!searchState.files.length) {
+      status.textContent = "Choose some photos first.";
+      return;
+    }
+    searchState.query = query.value;
+    const data = new FormData();
+    data.append("query", query.value);
+    searchState.files.forEach((file) => data.append("images", file));
+    button.disabled = true;
+    status.textContent = "Searching…";
+    try {
+      const reply = await api("/api/search", { method: "POST", body: data });
+      searchState.results = reply.results;
+      status.textContent = reply.drawn_faces_only
+        ? "Best matches first. This model learned from drawn faces; on real photographs it guesses."
+        : "Best matches first.";
+      draw();
+    } catch (error) {
+      status.textContent = error.message;
+    }
+    button.disabled = false;
+  });
+
+  let chooser = null;
+  if (!demo.faces) {
+    chooser = el("input", { type: "file", accept: "image/*", multiple: true,
+                            "aria-label": "Photos to search" });
+    chooser.addEventListener("change", () => {
+      searchState.files = [...chooser.files].slice(0, 50);
+      searchState.results = null;
+      status.textContent = chooser.files.length > 50 ? "Using the first 50 photos."
+        : `${searchState.files.length} photos chosen.`;
+      draw();
+    });
+  }
+  const examples = ["a face with glasses", "red hair", "a face with a hat", "a man with a beard",
+                    "blue background"];
+  const chips = el("div", { class: "chips" }, examples.map((text) =>
+    el("button", { type: "button", onclick: () => {
+      query.value = text;
+      form.requestSubmit();
+    } }, text)));
+  const extra = el("div");
+  demo.searchExtra?.(extra);
+  draw();
+  box.append(header("Photo search", "Describe a face and the photos are ranked by it"),
+    panel("", chooser, form, chips, status, gallery), extra);
+}
+
+const chat = [];
+let asking = false;
+let redrawChat = () => {};
+
+async function askPage(box) {
+  const people = await api("/api/people");
+  const log = el("div", { class: "chat", "aria-live": "polite" });
+  redrawChat = () => log.replaceChildren(...chat.map((m) => el("div",
+    { class: m.you ? "msg you" : "msg" }, m.text, m.mode ? el("small", {}, m.mode) : null)));
+  const input = el("input", { type: "text", maxlength: "2000", required: true,
+    placeholder: "Who was late this week?", "aria-label": "Question" });
+  const form = el("form", {}, input, el("button", { class: "primary" }, "Ask"));
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const question = input.value.trim();
+    if (!question || asking) return;
+    input.value = "";
+    const waiting = { text: "Thinking…" };
+    chat.push({ you: true, text: question }, waiting);
+    asking = true;
+    redrawChat();
+    try {
+      const reply = await api("/api/ask", { method: "POST",
+        headers: { "Content-Type": "application/json" }, body: JSON.stringify({ question }) });
+      Object.assign(waiting, { text: reply.answer, mode: `Answered by: ${reply.mode}` });
+    } catch (error) {
+      waiting.text = error.message;
+    }
+    asking = false;
+    redrawChat();
+  });
+  const suggestions = ["Who was late this week?", "Who is absent today?",
+    "Who has the lowest attendance this month?", "Any duplicate enrollments?",
+    "Who is likely to be absent tomorrow?"];
+  if (people.length) suggestions.push(`How was ${people[0].name} last week?`);
+  redrawChat();
+  box.append(header("Ask", "Questions in plain words, answered from the records"), log, form,
+    el("div", { class: "chips" }, suggestions.map((text) => el("button",
+      { type: "button", onclick: () => { input.value = text; form.requestSubmit(); } }, text))));
+}
+
+async function resultsPage(box) {
+  const { charts } = await api("/api/results");
+  const tables = `${REPOSITORY}/blob/main/docs/RESULTS.md`;
+  box.append(header("Lab results",
+    "What the deep-learning lab measured. All of it on synthetic data"));
+  if (!charts.length) {
+    box.append(note("The result files are not part of this install."),
+               el("p", {}, external(tables, "Read them on GitHub")));
+    return;
+  }
+  for (const chart of charts) {
+    const shown = (value) => `${value.toFixed(chart.digits)}${chart.unit}`;
+    box.append(panel(chart.title, note(chart.note),
+      chart.kind === "dot" ? dots(chart.rows, shown) : bars(chart.rows, shown),
+      el("details", {}, el("summary", {}, "Show as a table"),
+         table([["Name"], ["Value", true]],
+               chart.rows.map((row) => [row.label, shown(row.value)])))));
+  }
+  box.append(el("p", {}, external(tables, "Every table and the command that made it")));
+}
+
+async function modelPage(box) {
+  const info = await api("/api/models");
+  box.append(header("Recognition model", "What turns a face into numbers, and what guards it"),
+    el("div", { class: "cards" },
+      stat("In use", info.backend),
+      stat("Quality gate", info.quality_gate || "off"),
+      stat("Photo search", info.photo_search ? "trained" : "not yet")),
+    panel("Recognizers trained here", table(
+      [["Version"], ["Stage"], ["Error rate", true]],
+      info.embedders.map((m) => [`v${m.version}`, m.stage,
+        m.metrics?.eer === undefined ? "–" : `${(m.metrics.eer * 100).toFixed(2)}%`]),
+      "None registered. The pretrained SFace model does the recognising.")),
+    panel("Train your own",
+      el("p", {}, el("code", {}, "python app.py finetune --data photos/")),
+      el("p", {}, el("code", {}, "python app.py optimize --data photos/")),
+      note("A new model goes into production only if its error rate is 15% or less and no "
+           + "worse than the current one's.")));
+}
+
+async function aboutPage(box) {
+  const steps = [
+    ["Find faces", "YuNet looks for faces in each webcam frame and follows them."],
+    ["Check the crop", "An optional generative model turns away faces unlike the good ones it "
+                       + "learned from."],
+    ["Turn the face into numbers", "SFace makes an embedding. Your own trained model can "
+                                   + "replace it."],
+    ["Agree over frames", "The same best match has to repeat before anyone is named."],
+    ["Make sure it is a person", "An optional head-turn challenge, checked by an LSTM, stops "
+                                 + "still photos."],
+    ["Record once a day", "The name and time go into a local SQLite database."],
+  ];
+  const limits = [
+    "Face templates are biometric data. Enroll only people who agreed to it.",
+    "Data stays on your computer unless you turn on Claude answers or connect an MCP client.",
+    "Liveness mainly stops still photos. A replayed video can get through.",
+    "Recognition can be wrong. Keep a human check on anything that matters.",
+  ];
+  box.append(header("How it works", "From a webcam frame to an attendance record"),
+    panel("", steps.map(([title, text], i) => el("div", { class: "step" }, el("b", {}, i + 1),
+      el("div", {}, el("strong", {}, title), el("div", { class: "muted" }, text))))),
+    panel("Privacy and limits", el("ul", {}, limits.map((text) => el("li", {}, text)))),
+    el("p", {}, external(REPOSITORY, "Source code and documentation on GitHub")));
+}
+
+// ------------------------------------------------------------------ routing and theme
+const PAGES = [
+  ["", "Overview", overviewPage],
+  ["attendance", "Attendance", attendancePage],
+  ["forecast", "Forecast", forecastPage],
+  ["audit", "Enrollment check", auditPage],
+  ["search", "Photo search", searchPage],
+  ["ask", "Ask", askPage],
+  ["results", "Lab results", resultsPage],
+  ["model", "Model", modelPage],
+  ["about", "How it works", aboutPage],
+];
+let visit = 0;
+
+async function route({ quiet = false, moved = false } = {}) {
+  const [name = "", argument] = location.hash.replace(/^#\/?/, "").split("/");
+  const [key, title, render] = name === "person" ? ["attendance", "Person", personPage]
+    : PAGES.find((page) => page[0] === name) || PAGES[0];
+  const mine = ++visit;
+  for (const link of $("nav").children) {
+    if (link.dataset.page === key) {
+      link.setAttribute("aria-current", "page");
+      if (!quiet) link.scrollIntoView({ block: "nearest", inline: "nearest" });
+    } else {
+      link.removeAttribute("aria-current");
+    }
+  }
+  hideTip();
+  const box = el("div");
+  if (!quiet) $("page").replaceChildren(note("Loading…"));
   try {
-    const [today, summary] = await Promise.all([api("/api/today"), api("/api/summary")]);
-    $("error").textContent = "";
+    await render(box, argument ? decodeURIComponent(argument) : "");
+    if (mine !== visit) return;  // the visitor has moved on
+    $("error").hidden = true;
     $("keyform").hidden = true;
-    $("date").textContent = today.school_day ? today.date : `${today.date} - nothing recorded yet`;
-    $("present").textContent = today.present_count;
-    $("absent").textContent = today.absent_count;
-    $("days").textContent = summary.school_days;
-    fill("arrivals", today.present.map((p) => row([[p.name], [p.time, true]])), "No arrivals yet.");
-    fill("summary", summary.people.map((p) =>
-      row([[p.name], [bar(p.rate)], [`${p.days_present}/${p.school_days}`, true]])),
-      "No attendance in this period.");
   } catch (error) {
+    if (mine !== visit) return;
     $("error").textContent = error.message;
+    $("error").hidden = false;
+    if (quiet) return;  // keep what is on screen
+    if (!box.firstChild) box.append(header(title, ""));
   }
+  $("page").replaceChildren(box);
+  document.title = `${title} · Smart Attendance`;
+  if (!quiet) window.scrollTo(0, 0);
+  if (moved) box.querySelector("h1")?.focus({ preventScroll: true });
 }
+
+for (const [key, title] of PAGES) {
+  $("nav").append(el("a", { href: `#/${key}`, "data-page": key }, title));
+}
+
+const THEMES = ["auto", "light", "dark"];
+function useTheme(theme) {
+  if (theme === "auto") delete document.documentElement.dataset.theme;
+  else document.documentElement.dataset.theme = theme;
+  $("theme").textContent = `Theme: ${theme}`;
+  $("theme").dataset.theme = theme;
+  try { localStorage.setItem("sa-theme", theme); } catch { /* storage can be blocked */ }
+}
+$("theme").addEventListener("click", () =>
+  useTheme(THEMES[(THEMES.indexOf($("theme").dataset.theme) + 1) % THEMES.length]));
+let saved = "auto";
+try { saved = localStorage.getItem("sa-theme") || "auto"; } catch { /* storage can be blocked */ }
+useTheme(THEMES.includes(saved) ? saved : "auto");
 
 $("keyform").addEventListener("submit", (event) => {
   event.preventDefault();
-  sessionStorage.setItem("sa-key", $("key").value);
-  refresh();
-  showModel();
+  try { sessionStorage.setItem("sa-key", $("key").value); } catch { /* storage can be blocked */ }
+  $("keyform").hidden = true;
+  route();
 });
 
-async function showModel() {
-  try {
-    const info = await api("/api/models");
-    const live = info.embedders.find((m) => m.stage === "production");
-    const parts = [`In use: ${info.backend}`];
-    if (live) parts.push(`production model v${live.version}, error rate ${(live.metrics.eer * 100).toFixed(1)}%`);
-    parts.push(`quality gate: ${info.quality_gate || "off"}`);
-    $("model").textContent = parts.join(" · ");
-  } catch (error) {
-    $("model").textContent = error.message;
+window.addEventListener("hashchange", () => route({ moved: true }));
+// New arrivals show up on their own while the overview is open and nobody is reading a detail.
+setInterval(() => {
+  const focused = document.activeElement;
+  const reading = !$("tip").hidden || $("page").querySelector("details[open]")
+    || ($("page").contains(focused) && focused.tagName !== "H1");
+  if (!location.hash.replace(/^#\/?/, "") && !document.hidden && $("keyform").hidden && !reading) {
+    route({ quiet: true });
   }
-}
-
-$("forecast").addEventListener("click", async () => {
-  $("forecast-note").textContent = "Working it out... the first time can take a while.";
-  try {
-    const report = await api("/api/forecast");
-    $("risk-table").hidden = !report.people.length;
-    fill("risk", report.people.slice(0, 10).map((p) =>
-      row([[p.name], [bar(p.risk)], [`${Math.round(p.risk * 100)}%`, true]])), "Nobody enrolled.");
-    // Here a long bar is the worrying case, the reverse of the attendance table.
-    $("risk").querySelectorAll(".bar i").forEach((i) => i.classList.add("low"));
-    $("forecast-note").textContent = report.note ||
-      `For ${report.target_date}, method: ${report.method}. An estimate, not evidence about anyone.`;
-  } catch (error) {
-    $("forecast-note").textContent = error.message;
-  }
-});
-
-$("audit").addEventListener("click", async () => {
-  $("audit-note").textContent = "Checking...";
-  $("findings").replaceChildren();
-  try {
-    const report = await api("/api/audit");
-    const lines = [
-      ...report.duplicates.map((d) => `Possibly one person under two names: ${d.names.join(" and ")}`),
-      ...report.suspect_samples.map((s) => `${s.name}, sample ${s.sample}, looks like ${s.looks_like}`),
-      ...report.unclear_samples.map((s) => `${s.name}, sample ${s.sample}, is unlike the others`),
-    ];
-    $("findings").replaceChildren(...lines.map((line) => {
-      const item = document.createElement("li");
-      item.textContent = line;
-      return item;
-    }));
-    $("audit-note").textContent = lines.length
-      ? "Leads to check with the people concerned, not proof. Nothing was changed."
-      : `Checked ${report.samples} sample(s): nothing stands out.`;
-  } catch (error) {
-    $("audit-note").textContent = error.message;
-  }
-});
-
-$("search").addEventListener("submit", async (event) => {
-  event.preventDefault();
-  const files = [...$("photos").files];
-  const form = new FormData();
-  form.append("query", $("query").value);
-  files.forEach((file) => form.append("images", file));
-  $("shots").replaceChildren();
-  $("search-note").textContent = "Searching...";
-  try {
-    const reply = await api("/api/search", { method: "POST", body: form });
-    $("shots").replaceChildren(...reply.results.slice(0, 8).map(({ index, score }) => {
-      const figure = document.createElement("figure");
-      const image = document.createElement("img");
-      const label = document.createElement("figcaption");
-      image.src = URL.createObjectURL(files[index]);
-      image.onload = () => URL.revokeObjectURL(image.src);
-      image.alt = files[index].name;
-      label.textContent = score.toFixed(2);
-      figure.append(image, label);
-      return figure;
-    }));
-    $("search-note").textContent = reply.drawn_faces_only
-      ? "This model learned from drawn faces; on real photographs it guesses."
-      : "Best matches first.";
-  } catch (error) {
-    $("search-note").textContent = error.message;
-  }
-});
-
-$("ask").addEventListener("submit", async (event) => {
-  event.preventDefault();
-  $("answer").hidden = false;
-  $("answer").textContent = "Thinking...";
-  try {
-    const reply = await api("/api/ask", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ question: $("question").value }),
-    });
-    $("answer").textContent = reply.answer;
-    $("mode").textContent = `Answered by: ${reply.mode}`;
-  } catch (error) {
-    $("answer").textContent = error.message;
-  }
-});
-
-refresh();
-showModel();
-setInterval(refresh, 30000);
+}, 30000);
+route();
 </script>
 </body>
 </html>

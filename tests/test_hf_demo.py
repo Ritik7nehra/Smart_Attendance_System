@@ -77,9 +77,17 @@ def test_the_page_says_it_is_a_demo_and_brings_its_own_faces(visitor):
     client, _ = visitor
     page = client.get("/").text
     assert "Public demo" in page and "drawn for this demo" in page
-    assert "Searches only the photos you choose here" not in page
-    assert 'id="train"' not in page and 'id="train"' in demo.render_page(gpu_training=True)
+    # The demo's settings have to be in place before the app's own script reads them.
+    assert page.index("window.saDemo = {") < page.index('<script id="app">')
+    button = "Retrain photo search on a GPU"
+    assert button not in page and button in demo.render_page(gpu_training=True)
     assert len(client.get("/demo/faces").json()["faces"]) == demo.FACES
+
+
+def test_the_lab_results_page_has_its_charts(visitor):
+    client, _ = visitor
+    charts = client.get("/api/results").json()["charts"]
+    assert len(charts) == 5 and all(chart["rows"] for chart in charts)
 
 
 def test_search_ranks_the_drawn_faces_once_a_model_exists(visitor):

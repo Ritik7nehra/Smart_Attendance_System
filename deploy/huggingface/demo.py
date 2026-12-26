@@ -26,7 +26,7 @@ REPOSITORY = "https://github.com/Ritik7nehra/Smart_Attendance_System"
 CLIENT = "https://cdn.jsdelivr.net/npm/@gradio/client@2.9.0/dist/index.min.js"
 
 READ_ROUTES = {"/health", "/api/people", "/api/today", "/api/summary", "/api/attendance",
-               "/api/export.csv", "/api/forecast", "/api/audit", "/api/models"}
+               "/api/export.csv", "/api/forecast", "/api/audit", "/api/models", "/api/results"}
 ASK_ROUTES = {"/api/ask", "/api/search"}  # POST, but nothing they receive is stored
 
 # Invented. The last one is the first person enrolled a second time, for the audit to find.
@@ -165,64 +165,73 @@ def drawn_faces() -> list[str]:
     return encoded
 
 
-_BANNER = f"""<h1>Smart Attendance</h1>
-<p class="muted"><b>Public demo.</b> Every name, arrival and face here is made up, and
-nothing can be changed. Two enrollment problems are planted for the check below to find.
-<a href="{REPOSITORY}" target="_blank" rel="noopener">Source code</a></p>"""
+_NOTICE_SLOT = '<div id="notice" hidden></div>'
+_APP_SCRIPT = '<script id="app">'
 
-_OLD_NOTE = "Searches only the photos you choose here. They are not saved."
-_NEW_NOTE = (f"Searches {FACES} faces drawn for this demo, so no photo of a real person is "
-             "needed.")
+_NOTICE = f"""<div id="notice"><p><b>Public demo.</b> Every name, arrival and face here is made
+up, and nothing can be changed. Two enrollment problems are planted for the
+<a href="#/audit">enrollment check</a> to find.
+<a href="{REPOSITORY}" target="_blank" rel="noopener">Source code</a></p></div>"""
 
-_USE_DRAWN_FACES = """<script>
-(async () => {
-  const picker = document.getElementById("photos");
-  picker.hidden = true;
-  const { faces } = await (await fetch("demo/faces")).json();
-  const transfer = new DataTransfer();
-  faces.forEach((data, i) => {
-    const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
-    transfer.items.add(new File([bytes], `drawn-face-${i + 1}.png`, { type: "image/png" }));
-  });
-  picker.files = transfer.files;
-})();
-</script>"""
+_SEARCH_NOTE = (f"Searches {FACES} faces drawn for this demo, so no photo of a real person is "
+                "needed.")
+
+# Read by the dashboard's script: where the sample faces are and what to say about them.
+_SETTINGS = f"""<script>
+window.saDemo = {{ faces: "demo/faces", searchNote: {json.dumps(_SEARCH_NOTE)} }};
+</script>
+"""
 
 # Only on Hugging Face: a ZeroGPU call has to go through Gradio's own browser client.
-_TRAIN_BUTTON = """<p><button id="train" type="button">Retrain photo search on a GPU</button>
-<span class="muted" id="train-note"></span></p>"""
-
 _TRAIN_SCRIPT = """<script>
-document.getElementById("train").addEventListener("click", async (event) => {
-  const note = document.getElementById("train-note");
-  event.target.disabled = true;
-  note.textContent = "Training a larger model. This takes about a minute...";
-  try {
+(() => {
+  let training = null;  // one run at a time, remembered while the visitor changes pages
+  const run = async () => {
     const library = await import("CLIENT_URL");
     const connect = library.Client ? (url) => library.Client.connect(url) : library.client;
     const app = await connect(window.location.origin);
-    note.textContent = (await app.predict("/train_search", [])).data[0];
-  } catch (error) {
-    note.textContent = `The GPU run did not happen: ${error.message || error}`;
-  }
-  event.target.disabled = false;
-});
-</script>""".replace("CLIENT_URL", CLIENT)
+    return (await app.predict("/train_search", [])).data[0];
+  };
+  window.saDemo.searchExtra = (box) => {
+    const row = document.createElement("div");
+    const button = document.createElement("button");
+    const note = document.createElement("span");
+    row.className = "row";
+    button.type = "button";
+    button.textContent = "Retrain photo search on a GPU";
+    note.className = "muted";
+    row.append(button, note);
+    box.append(row);
+    const follow = async () => {
+      button.disabled = true;
+      note.textContent = "Training a larger model. This takes about a minute...";
+      try {
+        note.textContent = await training;
+      } catch (error) {
+        note.textContent = `The GPU run did not happen: ${error.message || error}`;
+      }
+      training = null;
+      button.disabled = false;
+    };
+    button.addEventListener("click", () => {
+      training = training || run();
+      follow();
+    });
+    if (training) follow();
+  };
+})();
+</script>
+""".replace("CLIENT_URL", CLIENT)
 
 
 def render_page(gpu_training: bool = False) -> str:
-    """The app's own dashboard with a banner, drawn sample faces and the GPU button."""
+    """The app's own dashboard with a notice, drawn sample faces and the GPU button."""
     page = api._PAGE.read_text(encoding="utf-8")
-    shots = '<div class="shots" id="shots"></div>'
-    for marker in ("<h1>Smart Attendance</h1>", _OLD_NOTE, shots, "</body>"):
+    for marker in (_NOTICE_SLOT, _APP_SCRIPT):
         if marker not in page:
             raise RuntimeError(f"The dashboard changed: {marker!r} is no longer in it.")
-    page = page.replace("<h1>Smart Attendance</h1>", _BANNER).replace(_OLD_NOTE, _NEW_NOTE)
-    scripts = _USE_DRAWN_FACES
-    if gpu_training:
-        page = page.replace(shots, shots + _TRAIN_BUTTON)
-        scripts += _TRAIN_SCRIPT
-    return page.replace("</body>", scripts + "</body>")
+    scripts = _SETTINGS + (_TRAIN_SCRIPT if gpu_training else "")
+    return page.replace(_NOTICE_SLOT, _NOTICE).replace(_APP_SCRIPT, scripts + _APP_SCRIPT)
 
 
 class PublicDashboard:

@@ -11,15 +11,15 @@ with a deep-learning lab whose models plug back into the app.**
 
 ### [▶ Try the live demo](https://ritik7nehra-smart-attendance.hf.space)
 
-<a href="https://ritik7nehra-smart-attendance.hf.space"><img src="docs/assets/readme/tour.gif" width="800" alt="Tour of the dashboard: today's arrivals, who may be absent, enrollment mistakes found, photo search and a question answered"></a>
+<a href="https://ritik7nehra-smart-attendance.hf.space"><img src="docs/assets/readme/tour.gif" width="800" alt="Tour of the dashboard's pages: overview, one person's calendar, who may be absent, enrollment mistakes found, photo search, questions answered and lab results"></a>
 
-<sub>The app's own dashboard on made-up data. The demo is read-only; if it has been asleep, give it a few minutes to wake.</sub>
+<sub>The app's own dashboard on made-up data, with a page for each feature. The demo is read-only; if it has been asleep, give it a few minutes to wake.</sub>
 
 **[See it work](#see-it-work)** · **[What makes it different](#what-makes-it-different)** · **[Results](#results)** · **[Quick start](#quick-start)** · **[Privacy and limits](#privacy-and-limits)**
 
 </div>
 
-| 0.21% | 4× faster | 98–100% | 184 tests |
+| 0.21% | 4× faster | 98–100% | 186 tests |
 |:---:|:---:|:---:|:---:|
 | error rate of the best backbone trained here, on drawn faces | per face after INT8, in about a quarter of the file size | of covered, noisy and scrambled faces rejected by the quality gate | run in CI on pushes to `main` and pull requests |
 
@@ -62,16 +62,31 @@ Solid boxes are the everyday path. Dashed boxes come from the lab.
 
 ## See it work
 
-Everything here is real output on made-up data: 36 invented people and drawn faces. Open
-any item.
+Everything here is real output on made-up data: 36 invented people and drawn faces. The
+dashboard gives each feature its own page and address. Open any item.
 
 <details open>
 <summary><b>📊 Today at a glance</b></summary>
 <br>
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/overview-dark.png">
-  <img src="docs/assets/readme/overview-light.png" width="800" alt="Dashboard: 25 present, 11 absent, and today's arrivals with their times">
+  <img src="docs/assets/readme/overview-light.png" width="800" alt="Overview page: 25 present, 11 absent, 79% average attendance, a chart of people present per school day and the latest arrivals">
 </picture>
+</details>
+
+<details>
+<summary><b>👤 One person's record</b>: calendar, typical arrival and last visit</summary>
+<br>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/person-dark.png">
+  <img src="docs/assets/readme/person-light.png" width="800" alt="Page for Omar Z.: 61% attendance over eight weeks, typical arrival 08:41 and a calendar of days present and absent">
+</picture>
+
+```text
+$ python app.py ask "how was Omar Z. this week?"
+[offline keyword router]
+Omar Z., 2026-12-21 to 2026-12-26: present 5 day(s), absent 1 (2026-12-25).
+```
 </details>
 
 <details>
@@ -79,7 +94,7 @@ any item.
 <br>
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/forecast-dark.png">
-  <img src="docs/assets/readme/forecast-light.png" width="800" alt="Ten people with the highest estimated chance of absence, from 54% down to 33%">
+  <img src="docs/assets/readme/forecast-light.png" width="800" alt="Forecast page: estimated chance of absence from 54% down to 33%, and five methods compared by log loss">
 </picture>
 
 The app tries five methods on recent days and uses the one with the lowest log loss:
@@ -125,7 +140,7 @@ These are leads to check with the people concerned, not proof. Nothing was chang
 <br>
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/search-dark.png">
-  <img src="docs/assets/readme/search-light.png" width="800" alt="Search for a face with glasses and red hair, showing eight drawn faces ranked by score">
+  <img src="docs/assets/readme/search-light.png" width="800" alt="Photo search page: drawn faces ranked for a face with glasses and red hair, the best three outlined">
 </picture>
 
 ```text
@@ -148,7 +163,7 @@ Scores vary a little from one training run to the next.
 <br>
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/ask-dark.png">
-  <img src="docs/assets/readme/ask-light.png" width="800" alt="The question 'Who was late this week?' and a list of seven late arrivals">
+  <img src="docs/assets/readme/ask-light.png" width="800" alt="Ask page: who was late this week and whether anyone is enrolled twice, both answered">
 </picture>
 
 ```text
@@ -362,6 +377,10 @@ python app.py serve                          # dashboard at http://127.0.0.1:800
 python app.py ask "who was late this week?"  # works offline
 python app.py mcp                            # read-only MCP server over stdio
 ```
+
+The dashboard's pages are Overview, Attendance (with a page for each person), Forecast,
+Enrollment check, Photo search, Ask, Lab results, Model and How it works. Lab results reads
+`docs/results/`, so it needs a copy of the repository; elsewhere it links to GitHub.
 
 <details>
 <summary><b>API access and security</b></summary>

@@ -34,6 +34,7 @@ from ..insights.service import run_audit, run_forecast
 from ..mlops.registry import ModelRegistry
 from ..vision.enrollment import EnrollmentSession
 from ..vision.pipeline import load_gallery
+from .results import lab_results
 
 MAX_UPLOAD_BYTES = 8 * 1024 * 1024
 MAX_PIXELS = 4096 * 4096
@@ -287,6 +288,10 @@ def create_app(settings: Settings | None = None, detector=None, embedder=None) -
                 return forecasts[key]
 
         return bad_request(run)
+
+    @app.get("/api/results", dependencies=secured)
+    def results():
+        return lab_results()
 
     @app.get("/api/models", dependencies=secured)
     def models():

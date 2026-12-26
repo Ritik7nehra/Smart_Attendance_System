@@ -3,6 +3,7 @@ from fastapi.testclient import TestClient
 
 from smart_attendance.cli import main
 from smart_attendance.serving.api import create_app
+from smart_attendance.serving.results import lab_results
 
 from .conftest import FakeDetector, FakeEmbedder, enroll, photo
 
@@ -83,6 +84,14 @@ def test_public_endpoints(settings):
     assert client.get("/health").json()["status"] == "ok"
     page = client.get("/")
     assert "Smart Attendance" in page.text and "Content-Security-Policy" in page.headers
+    # Names come from the database, so the page must only ever add them as text.
+    assert "innerHTML" not in page.text and "insertAdjacentHTML" not in page.text
+
+
+def test_lab_results_come_from_the_result_files(settings, tmp_path):
+    charts = client_for(settings).get("/api/results").json()["charts"]
+    assert len(charts) == 5 and all(chart["rows"] for chart in charts)
+    assert lab_results(tmp_path) == {"charts": []}  # an install without the files
 
 
 def test_cli_export_list_delete(settings, db, tmp_path, capsys):
