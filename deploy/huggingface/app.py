@@ -13,7 +13,7 @@ from pathlib import Path
 
 import spaces  # must be imported before torch
 
-COMMIT = "f6040b0da1da0b0d0ee6bc694857c7766f8f7881"
+COMMIT = "0a8fdcab45e75ff1429c3a528c93a05dabf9cac0"
 REPOSITORY = "https://github.com/Ritik7nehra/Smart_Attendance_System"
 
 
