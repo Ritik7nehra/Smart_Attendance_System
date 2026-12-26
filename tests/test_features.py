@@ -403,6 +403,6 @@ def test_cli_quality_audit_forecast_and_models(db, settings, capsys):
     assert cli.main(["forecast"]) == 0
     assert cli.main(["models"]) == 0
     assert "No trained models" in capsys.readouterr().out
-    assert cli.main(["enroll", "--name", "New", "--images", "x.png",
+    assert cli.main(["enroll", "--name", "New", "--images", "x.png", "--consent",
                      "--quality-gate", "vae"]) == 1
     assert "drawn faces" in capsys.readouterr().err

@@ -30,7 +30,8 @@ flowchart LR
 | `vision/quality.py`, `enrollment.py` | Refuses blurry, dark, small, turned, mixed-person and duplicate enrollments |
 | `vision/tracker.py`, `pipeline.py` | Ties identity to a tracked face across frames; starts over if the face changes |
 | `vision/liveness.py` | Parallax features, turn challenge, classifier, and the simulator that trains it |
-| `db.py` | SQLite schema v2, migration from v1, deletion, safe CSV export |
+| `db.py` | SQLite schema v3: migrations, erasure, corrections, history, backup and restore, safe CSV export |
+| `evaluation.py` | False rejects and false accepts of the recognizer on a folder of consented photos |
 | `zoo.py` | The two published models, pinned by URL commit and SHA-256 |
 
 ## Lab models inside the product
@@ -64,24 +65,37 @@ make the product stricter: it rejects a face, never accepts one.
 erDiagram
     people ||--o{ templates : has
     people ||--o{ attendance : has
+    people ||..o{ audit_log : "mentioned in"
     people { int id  text name  text created_at  text consent_at }
+    audit_log { int id  text at  text actor  text action  int person_id  text detail }
     templates { int id  int person_id  text model  blob embedding  real quality }
     attendance { int id  int person_id  text attended_at  text attendance_date
                  real score  real liveness  text source }
 ```
 
 Templates record which model made them, and are only compared with the same model, so
-changing embedders can never silently compare unrelated vector spaces. Version 1 databases
-are migrated on first open; a copy is kept as `*.v1.bak` and is purged along with a person
-when they are deleted.
+changing embedders can never silently compare unrelated vector spaces.
+
+Three rules keep records right while programs are running side by side:
+
+- A person's id is never handed out again, so a program still holding an old id cannot record
+  it against somebody new.
+- A counter goes up whenever stored faces or names change. The camera loop reloads its gallery
+  when it does, and checks once more before recording.
+- The history (`audit_log`) has no names. It outlives a deletion, so `restore` can erase the
+  same people from an older backup again.
+
+Older databases are migrated on first open. A version 1 database is first copied to
+`*.v1.bak`, and a restore keeps `*.before-restore`; a deleted person is removed from both.
+Backups you make with `backup` are yours to look after.
 
 ## Interfaces
 
 | Interface | Writes? | Notes |
 |---|---|---|
-| CLI (`app.py`) | yes | Attendance commands plus the lab-model commands above |
-| HTTP API + dashboard | yes | API key for anything but loopback; custom header on writes; Host allowlist; upload limits |
-| MCP server | **no** | Seven read-only tools over a read-only database connection |
+| CLI (`app.py`) | yes | Attendance, corrections and data care, plus the lab-model commands above |
+| HTTP API + dashboard | yes | API key for anything but loopback; custom header on writes; Host allowlist; upload limits; wrong keys slowed |
+| MCP server | **no** | Five read-only tools over a read-only database connection; two more (enrollment check, forecast) if switched on |
 | Assistant (`ask`) | **no** | Offline keyword router by default; Claude with the same tools only if opted in |
 
 The agent surfaces cannot enroll, delete or mark anyone. A prompt-injected name in the
@@ -91,8 +105,8 @@ database can at worst distort an answer, not change a record.
 
 Nowhere, unless you choose `ask --claude`, set `SA_AGENT=claude` or connect an MCP client.
 Then the question and the tool results it needs are sent to that model: names, dates, times,
-and audit findings or absence estimates if asked for. Images and face templates are never
-exposed to any tool.
+and, only with `SA_ASSISTANT_INSIGHTS=1`, audit findings or absence estimates. Images and face
+templates are never exposed to any tool.
 
 ## Lab
 

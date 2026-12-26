@@ -7,7 +7,13 @@ import pytest
 
 from smart_attendance.agent.assistant import answer, ask_claude, ask_offline, parse_range
 from smart_attendance.agent.mcp_server import build_server
-from smart_attendance.agent.tools import TOOL_DEFINITIONS, AttendanceTools
+from smart_attendance.agent.tools import (
+    INSIGHT_TOOLS,
+    TOOL_DEFINITIONS,
+    AttendanceTools,
+    exposed_tools,
+)
+from smart_attendance.config import Settings
 
 from .conftest import enroll
 
@@ -109,7 +115,7 @@ def test_claude_loop_runs_tools_and_returns_one_results_message(tools):
     assert result.tool_calls == ["attendance_on", "person_history"]
     first, second = client.requests
     assert first["model"] == "claude-opus-5-6" and first["fallbacks"] == "default"
-    assert first["tools"] == TOOL_DEFINITIONS and "2026-03-04" in first["system"]
+    assert first["tools"] == exposed_tools(tools.settings) and "2026-03-04" in first["system"]
     assistant, results = second["messages"][1:]
     assert assistant["content"] == calls.content  # thinking passed back unchanged
     ok, failed = results["content"]
@@ -148,8 +154,29 @@ def test_mcp_server_exposes_only_read_tools(tools, settings):
         return listed, result
 
     listed, result = asyncio.run(run())
-    assert sorted(t.name for t in listed) == sorted(d["name"] for d in TOOL_DEFINITIONS)
+    assert sorted(t.name for t in listed) == sorted(
+        d["name"] for d in TOOL_DEFINITIONS if d["name"] not in INSIGHT_TOOLS)
     assert "Bilal" in result.content[0].text and not result.is_error
+
+
+def test_guesses_about_people_reach_outside_models_only_when_switched_on(tools, settings,
+                                                                        monkeypatch):
+    listed = asyncio.run(build_server(settings).list_tools())
+    assert not INSIGHT_TOOLS & {t.name for t in listed}
+    # A model that asks for one anyway gets nothing.
+    client = FakeClient(
+        reply("tool_use", block("tool_use", id="a", name="absence_risk", input={})),
+        reply("end_turn", block("text", text="ok")))
+    ask_claude("Who will be away?", tools, client)
+    assert not INSIGHT_TOOLS & {d["name"] for d in client.requests[0]["tools"]}
+    refused = client.requests[1]["messages"][-1]["content"][0]
+    assert refused["is_error"] and "not available" in refused["content"]
+
+    monkeypatch.setenv("SA_ASSISTANT_INSIGHTS", "1")
+    allowed = Settings(data_dir=settings.data_dir)
+    assert exposed_tools(allowed) == TOOL_DEFINITIONS
+    listed = asyncio.run(build_server(allowed).list_tools())
+    assert INSIGHT_TOOLS <= {t.name for t in listed}
 
 
 def test_mcp_errors_say_what_went_wrong(tools, settings):

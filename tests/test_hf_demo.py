@@ -65,6 +65,8 @@ def test_the_forecast_can_be_fitted_in_another_process(visitor):
 @pytest.mark.parametrize("method, path", [
     ("post", "/api/enroll"), ("post", "/api/checkin"), ("post", "/api/identify"),
     ("delete", f"/api/people/{demo.NAMES[0]}"),
+    ("delete", f"/api/people/{demo.NAMES[0]}/face"), ("post", "/api/people"),
+    ("post", "/api/attendance"), ("post", "/api/attendance/remove"),
 ])
 def test_nothing_can_be_changed(visitor, method, path):
     client, settings = visitor
@@ -90,15 +92,30 @@ def test_the_lab_results_page_has_its_charts(visitor):
     assert len(charts) == 5 and all(chart["rows"] for chart in charts)
 
 
-def test_search_ranks_the_drawn_faces_once_a_model_exists(visitor):
+def test_search_ranks_only_the_drawn_faces(visitor):
     client, settings = visitor
     demo.train_search(settings, people=20, per_person=4, epochs=1)
-    faces = client.get("/demo/faces").json()["faces"][:3]
-    files = [("images", (f"{i}.png", base64.b64decode(face), "image/png"))
-             for i, face in enumerate(faces)]
-    reply = client.post("/api/search", data={"query": "a face with glasses"}, files=files,
+    reply = client.post("/demo/search", json={"query": "a face with glasses"})
+    assert reply.status_code == 200 and len(reply.json()["results"]) == demo.FACES
+    for bad in (b"not json", b'{"query": 5}', b"[]", b'{"query": ""}'):
+        assert client.post("/demo/search", content=bad).status_code == 400
+    assert client.post("/demo/search", content=b"x" * 5000).status_code == 413
+
+
+def test_nobody_can_send_the_demo_a_picture(visitor):
+    client, _ = visitor
+    face = base64.b64decode(client.get("/demo/faces").json()["faces"][0])
+    reply = client.post("/api/search", data={"query": "a face"},
+                        files=[("images", ("a.png", face, "image/png"))],
                         headers={"X-Requested-With": "test"})
-    assert reply.status_code == 200 and len(reply.json()["results"]) == 3
+    assert reply.status_code == 403
+
+
+def test_the_history_shows_a_correction_made_by_hand(visitor):
+    client, _ = visitor
+    entries = client.get("/api/history", params={"limit": 1000}).json()
+    assert [e["action"] for e in entries].count("enroll") == len(demo.NAMES)
+    assert entries[0]["action"] == "mark" and "paper register" in entries[0]["detail"]
 
 
 def test_other_paths_go_to_the_rest_of_the_server(visitor):

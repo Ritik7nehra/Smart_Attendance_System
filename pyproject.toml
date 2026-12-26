@@ -3,7 +3,7 @@ name = "smart-attendance"
 version = "2.0.0"
 description = "Local face-recognition attendance with a tested deep-learning lab"
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -14,7 +14,7 @@ filterwarnings = [
 
 [tool.ruff]
 line-length = 100
-target-version = "py310"
+target-version = "py311"
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "UP", "B"]

@@ -23,6 +23,9 @@ from .quality import yaw_proxy
 SEQUENCE_LENGTH = 32
 FEATURE_DIM = 8
 PARALLAX_THRESHOLD = 0.08
+# One frame's landmarks jitter enough to pass for a turn, or for depth. The middle value of
+# the last few frames does much less.
+SMOOTHING_FRAMES = 5
 _PLANE = [0, 1, 3, 4]  # eyes and mouth corners
 _NOSE = 2
 
@@ -188,6 +191,7 @@ class LivenessChallenge:
         threshold: float = PARALLAX_THRESHOLD,
         model=None,
         rng: random.Random | None = None,
+        smoothing: int = SMOOTHING_FRAMES,
     ):
         rng = rng or random.SystemRandom()
         self.directions = [rng.choice(("left", "right")) for _ in range(steps)]
@@ -197,6 +201,8 @@ class LivenessChallenge:
         self.timeout_frames = timeout_frames
         self.threshold = threshold
         self.model = model
+        self.smoothing = max(1, smoothing)
+        self._raw: deque[np.ndarray] = deque(maxlen=self.smoothing)
         self.score = 0.0
         self.frames = 0
         self._step = 0
@@ -216,6 +222,7 @@ class LivenessChallenge:
     def _restart(self) -> None:
         self._reference = None
         self._recent.clear()
+        self._raw.clear()
 
     def _liveness_score(self) -> tuple[float, bool]:
         clip = np.stack([self._reference, *self._recent])
@@ -227,10 +234,11 @@ class LivenessChallenge:
             return parallax, parallax >= self.threshold
         import torch
 
+        # Scored twice over: on Apple silicon, torch 2.16 fails to run an LSTM on a batch of
+        # one ("could not create a primitive"); two copies work.
+        batch = torch.from_numpy(features(clip)).unsqueeze(0).repeat(2, 1, 1)
         with torch.inference_mode():
-            probability = torch.sigmoid(
-                self.model(torch.from_numpy(features(clip)).unsqueeze(0))
-            ).item()
+            probability = torch.sigmoid(self.model(batch))[0].item()
         # Both the geometry and the learned model must agree.
         return probability, probability >= 0.5 and parallax >= self.threshold
 
@@ -248,12 +256,16 @@ class LivenessChallenge:
         if self._reference is None:
             if abs(yaw) <= self.frontal_yaw and not jumped:
                 self._reference = landmarks
+                self._raw.append(landmarks)
         else:
-            self._recent.append(landmarks)
-            change = yaw - yaw_proxy(self._reference)
+            self._raw.append(landmarks)
+            steady = np.median(np.stack(self._raw), axis=0)
+            self._recent.append(steady)
+            change = yaw_proxy(steady) - yaw_proxy(self._reference)
             if self.directions[self._step] == "right":
                 change = -change
-            if len(self._recent) >= 4 and change >= self.min_yaw_change:
+            enough = len(self._recent) >= max(4, self.smoothing)
+            if enough and change >= self.min_yaw_change:
                 self.score, live = self._liveness_score()
                 if live:
                     if self._step + 1 == len(self.directions):

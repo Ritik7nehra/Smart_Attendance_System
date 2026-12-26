@@ -5,6 +5,9 @@ Access rules:
 * Without a key, only clients on this machine are served.
 * The ``Host`` header must be expected (blocks DNS rebinding).
 * Writes need a custom header, which a cross-site web page cannot add (blocks CSRF).
+* Repeated wrong keys from one address are refused for a minute, and the interactive
+  API documentation is off when a key is set.
+* ``/api/checkin`` is off unless ``SA_ALLOW_CHECKIN=1``: it has no liveness check.
 
 Put TLS in front of this before exposing it to a network.
 """
@@ -13,9 +16,12 @@ from __future__ import annotations
 import csv
 import hmac
 import io
+import logging
 import os
 import threading
-from datetime import date
+import time
+from datetime import date, datetime
+from datetime import time as clock_time
 from pathlib import Path
 
 import cv2
@@ -29,7 +35,7 @@ from .. import __version__, factory, zoo
 from ..agent.assistant import answer
 from ..agent.tools import AttendanceTools
 from ..config import Settings
-from ..db import Database, csv_safe
+from ..db import MAX_NAME_LENGTH, MAX_REASON_LENGTH, Database, UnknownPerson, csv_safe
 from ..insights.service import run_audit, run_forecast
 from ..mlops.registry import ModelRegistry
 from ..vision.enrollment import EnrollmentSession
@@ -41,12 +47,26 @@ MAX_PIXELS = 4096 * 4096
 MAX_IMAGES = 10
 MIN_CHECKIN_FRAMES = 3
 MAX_SEARCH_IMAGES = 50
+MAX_KEY_FAILURES = 10
+KEY_FAILURE_WINDOW_SECONDS = 60
+log = logging.getLogger(__name__)
 _LOOPBACK = {"127.0.0.1", "::1"}
 _PAGE = Path(__file__).with_name("dashboard.html")
 
 
 class Question(BaseModel):
     question: str = Field(min_length=1, max_length=2000)
+
+
+class NewPerson(BaseModel):
+    name: str = Field(min_length=1, max_length=MAX_NAME_LENGTH)
+
+
+class Correction(BaseModel):
+    name: str = Field(min_length=1, max_length=MAX_NAME_LENGTH)
+    day: date | None = None  # default: today
+    at: clock_time | None = None  # default: now
+    reason: str = Field(default="", max_length=MAX_REASON_LENGTH)
 
 
 def _decode(upload: UploadFile) -> np.ndarray:
@@ -94,8 +114,13 @@ class _Vision:
 
 def create_app(settings: Settings | None = None, detector=None, embedder=None) -> FastAPI:
     settings = settings or Settings()
-    app = FastAPI(title="Smart Attendance", version=__version__)
+    keyed = bool(os.environ.get("SA_API_KEY"))
+    app = FastAPI(title="Smart Attendance", version=__version__,
+                  docs_url=None if keyed else "/docs", redoc_url=None if keyed else "/redoc",
+                  openapi_url=None if keyed else "/openapi.json")
     app.state.api_key = os.environ.get("SA_API_KEY") or None
+    failures: dict[str, list[float]] = {}  # address -> times of wrong keys
+    failures_lock = threading.Lock()
     hosts = {"localhost", "127.0.0.1", "[::1]"}
     hosts.update(h.strip().lower() for h in os.environ.get("SA_ALLOWED_HOSTS", "").split(",")
                  if h.strip())
@@ -120,13 +145,30 @@ def create_app(settings: Settings | None = None, detector=None, embedder=None) -
     def authorize(request: Request) -> None:
         key = app.state.api_key
         if key:
-            offered = request.headers.get("x-api-key", "")
-            if not hmac.compare_digest(offered.encode(), key.encode()):
-                raise HTTPException(401, "Missing or wrong API key.")
+            check_key(request, key)
         elif request.client is None or request.client.host not in _LOOPBACK:
             raise HTTPException(403, "Set SA_API_KEY to allow access from other machines.")
         elif request.method not in ("GET", "HEAD") and "x-requested-with" not in request.headers:
             raise HTTPException(403, "Add an X-Requested-With header.")
+
+    def check_key(request: Request, key: str) -> None:
+        offered = request.headers.get("x-api-key", "")
+        address = request.client.host if request.client else "unknown"
+        now = time.monotonic()
+        with failures_lock:
+            recent = [t for t in failures.get(address, [])
+                      if now - t < KEY_FAILURE_WINDOW_SECONDS]
+            if len(recent) >= MAX_KEY_FAILURES:
+                raise HTTPException(429, "Too many wrong API keys. Try again in a minute.",
+                                    headers={"Retry-After": str(KEY_FAILURE_WINDOW_SECONDS)})
+            if hmac.compare_digest(offered.encode(), key.encode()):
+                return
+            if offered:  # the dashboard asks without a key first; that is not a guess
+                if len(failures) > 10_000:
+                    failures.clear()
+                failures[address] = [*recent, now]
+                log.warning("Wrong API key from %s", address)
+        raise HTTPException(401, "Missing or wrong API key.")
 
     secured = [Depends(authorize)]
 
@@ -136,6 +178,8 @@ def create_app(settings: Settings | None = None, detector=None, embedder=None) -
     def bad_request(call):
         try:
             return call()
+        except UnknownPerson as exc:
+            raise HTTPException(404, str(exc)) from None
         except ValueError as exc:
             raise HTTPException(400, str(exc)) from None
         except RuntimeError as exc:
@@ -150,6 +194,10 @@ def create_app(settings: Settings | None = None, detector=None, embedder=None) -
                      "style-src 'unsafe-inline'; img-src 'self' blob:"},
         )
 
+    @app.get("/favicon.ico", include_in_schema=False)
+    def favicon():
+        return Response(status_code=204)  # none; say so rather than 404 in the console
+
     @app.get("/health")
     def health():
         ready = all(zoo.model_path(m, settings).exists() for m in zoo.ALL_MODELS)
@@ -159,11 +207,43 @@ def create_app(settings: Settings | None = None, detector=None, embedder=None) -
     def people():
         return database.people()
 
+    @app.post("/api/people", dependencies=secured, status_code=201)
+    def add_person(body: NewPerson):
+        """Register someone who does not want to be recognised by face."""
+        person_id = bad_request(lambda: database.add_person(body.name, actor="api"))
+        return {"id": person_id, "name": body.name}
+
     @app.delete("/api/people/{name}", dependencies=secured)
     def delete(name: str):
-        if not database.delete_person(name):
+        if not database.delete_person(name, actor="api"):
             raise HTTPException(404, "No such person.")
         return {"deleted": name}
+
+    @app.delete("/api/people/{name}/face", dependencies=secured)
+    def remove_face(name: str):
+        if not database.remove_face(name, actor="api"):
+            raise HTTPException(404, "No such person.")
+        return {"face_data_erased": name}
+
+    @app.post("/api/attendance", dependencies=secured)
+    def mark(body: Correction):
+        """Record someone by hand."""
+        now = datetime.now()
+        when = datetime.combine(body.day or now.date(), body.at or now.time())
+        added = bad_request(lambda: database.mark_by_hand(body.name, when, body.reason,
+                                                          actor="api"))
+        return {"marked": added, "name": body.name, "day": when.date().isoformat()}
+
+    @app.post("/api/attendance/remove", dependencies=secured)
+    def unmark(body: Correction):
+        day = body.day or date.today()
+        removed = bad_request(lambda: database.unmark(body.name, day, body.reason,
+                                                      actor="api"))
+        return {"removed": removed, "name": body.name, "day": day.isoformat()}
+
+    @app.get("/api/history", dependencies=secured)
+    def history(limit: int = 100):
+        return database.log_entries(max(1, min(limit, 1000)))
 
     @app.get("/api/today", dependencies=secured)
     def today(day: str | None = None):
@@ -183,8 +263,10 @@ def create_app(settings: Settings | None = None, detector=None, embedder=None) -
         buffer = io.StringIO()
         writer = csv.writer(buffer)
         writer.writerow(["name", "attended_at", "attendance_date"])
-        for row in database.attendance():
+        rows = database.attendance()
+        for row in rows:
             writer.writerow([csv_safe(row["name"]), row["attended_at"], row["attendance_date"]])
+        database.log("api", "export", f"{len(rows)} record(s)")
         return Response(buffer.getvalue(), media_type="text/csv",
                         headers={"Content-Disposition": "attachment; filename=attendance.csv"})
 
@@ -212,6 +294,9 @@ def create_app(settings: Settings | None = None, detector=None, embedder=None) -
     @app.post("/api/checkin", dependencies=secured)
     def checkin(images: list[UploadFile] = File(...)):
         """Mark attendance when several frames all match one person. No liveness check."""
+        if os.environ.get("SA_ALLOW_CHECKIN") != "1":
+            raise HTTPException(403, "Photo check-in is off: it cannot tell a person from a "
+                                     "picture of them. Set SA_ALLOW_CHECKIN=1 to allow it.")
         if not MIN_CHECKIN_FRAMES <= len(images) <= MAX_IMAGES:
             raise HTTPException(400, f"Send {MIN_CHECKIN_FRAMES} to {MAX_IMAGES} frames.")
         frames = [_decode(i) for i in images]
@@ -255,7 +340,7 @@ def create_app(settings: Settings | None = None, detector=None, embedder=None) -
                 messages = [session.add(frame)[1] for frame in frames]
             if not session.samples:
                 raise HTTPException(422, {"message": "No usable samples.", "frames": messages})
-            session.commit(consent=True)
+            session.commit(consent=True, actor="api")
             return {"name": session.name, "samples": len(session.samples), "frames": messages}
 
         return bad_request(run)
@@ -267,7 +352,7 @@ def create_app(settings: Settings | None = None, detector=None, embedder=None) -
         return {"answer": reply.text, "mode": reply.mode, "tools": reply.tool_calls}
 
     insights_lock = threading.Lock()  # both fit small networks: one at a time
-    forecasts: dict[tuple, dict] = {}
+    forecasts: dict[str, dict] = {}
 
     @app.get("/api/audit", dependencies=secured)
     def audit(method: str | None = None):
@@ -281,7 +366,9 @@ def create_app(settings: Settings | None = None, detector=None, embedder=None) -
     def forecast(day: str | None = None):
         def run():
             with insights_lock:
-                key = (day, date.today(), len(database.attendance()), len(database.people()))
+                key = (day, date.today(), len(database.attendance()), len(database.people()),
+                       database.log_entries(1))
+                key = repr(key)
                 if key not in forecasts:
                     forecasts.clear()
                     forecasts[key] = run_forecast(settings, day, database=database)

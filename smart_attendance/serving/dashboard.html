@@ -60,7 +60,7 @@
     #theme { margin: 0 0 0 auto; white-space: nowrap; }
   }
 
-  input, button { font: inherit; color: inherit; padding: 8px 12px; border-radius: 8px;
+  select, input, button { font: inherit; color: inherit; padding: 8px 12px; border-radius: 8px;
                   border: 1px solid var(--line); background: var(--surface); max-width: 100%; }
   button { cursor: pointer; }
   button:hover { border-color: var(--accent); }
@@ -669,6 +669,17 @@ async function searchPage(box) {
   const gallery = el("div", { class: "gallery" });
   const status = note(demo.searchNote
     || "Searches only the photos you choose here. They are not saved.");
+  // The public demo takes no uploads: its server ranks its own drawn faces.
+  const ask = () => {
+    if (demo.search) {
+      return api(demo.search, { method: "POST", headers: { "Content-Type": "application/json" },
+                                body: JSON.stringify({ query: searchState.query }) });
+    }
+    const data = new FormData();
+    data.append("query", searchState.query);
+    searchState.files.forEach((file) => data.append("images", file));
+    return api("/api/search", { method: "POST", body: data });
+  };
   const query = el("input", { type: "text", value: searchState.query, maxlength: "200",
     required: true, placeholder: "a face with glasses and red hair",
     "aria-label": "Description" });
@@ -698,13 +709,10 @@ async function searchPage(box) {
       return;
     }
     searchState.query = query.value;
-    const data = new FormData();
-    data.append("query", query.value);
-    searchState.files.forEach((file) => data.append("images", file));
     button.disabled = true;
     status.textContent = "Searching…";
     try {
-      const reply = await api("/api/search", { method: "POST", body: data });
+      const reply = await ask();
       searchState.results = reply.results;
       status.textContent = reply.drawn_faces_only
         ? "Best matches first. This model learned from drawn faces; on real photographs it guesses."
@@ -740,6 +748,71 @@ async function searchPage(box) {
   draw();
   box.append(header("Photo search", "Describe a face and the photos are ranked by it"),
     panel("", chooser, form, chips, status, gallery), extra);
+}
+
+let recordsMessage = "";
+
+async function recordsPage(box) {
+  const [people, now, history] = await Promise.all(
+    [api("/api/people"), api("/api/today"), api("/api/history?limit=30")]);
+  const status = el("p", { class: "muted", role: "status" }, recordsMessage);
+  recordsMessage = "";
+
+  async function send(path, body, done) {
+    status.textContent = "Saving…";
+    try {
+      const reply = await api(path, { method: "POST",
+        headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      recordsMessage = done(reply);
+      await route({ quiet: true });
+    } catch (error) {
+      status.textContent = error.message;
+    }
+  }
+
+  const who = el("select", { "aria-label": "Person", required: true },
+    people.map((p) => el("option", { value: p.name }, p.name)));
+  const day = el("input", { type: "date", value: now.date, max: now.date, required: true,
+                            "aria-label": "Day" });
+  const at = el("input", { type: "time", "aria-label": "Arrival time, if marking present" });
+  const reason = el("input", { type: "text", maxlength: "200", "aria-label": "Reason",
+                               placeholder: "Reason, kept in the history" });
+  const record = () => ({ name: who.value, day: day.value, reason: reason.value });
+  const remove = el("button", { type: "button", onclick: () => {
+    if (!form.reportValidity()) return;
+    send("/api/attendance/remove", record(), (r) => r.removed
+      ? `Removed the record of ${r.name} on ${shortDay(r.day)}.`
+      : `${r.name} had no record on ${shortDay(r.day)}.`);
+  } }, "Remove record");
+  const form = el("form", {}, who, day, at, reason,
+    el("button", { class: "primary" }, "Mark present"), remove);
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    send("/api/attendance", { ...record(), at: at.value || null }, (r) => r.marked
+      ? `Marked ${r.name} present on ${shortDay(r.day)}.`
+      : `${r.name} already has a record on ${shortDay(r.day)}.`);
+  });
+
+  const name = el("input", { type: "text", maxlength: "100", required: true,
+                             placeholder: "Full name", "aria-label": "Full name" });
+  const adding = el("form", {}, name, el("button", {}, "Add without face data"));
+  adding.addEventListener("submit", (event) => {
+    event.preventDefault();
+    send("/api/people", { name: name.value }, (r) => `Added ${r.name}.`);
+  });
+
+  const forms = demo.readOnly
+    ? [panel("", note("This public demo is read-only. In your own copy, this page marks and "
+                      + "corrects attendance by hand."))]
+    : [panel("Mark or correct by hand", people.length ? form : note("Add a person first.")),
+       panel("Someone who does not want face recognition", adding,
+             note("They are marked by hand above. No photo or face data is stored."))];
+  box.append(header("Corrections", "Attendance by hand, and a record of who changed what"),
+    status, ...forms,
+    panel("History", table([["When"], ["By"], ["What"], ["Who"], ["Detail"]],
+      history.map((e) => [e.at.replace("T", " ").slice(0, 16), e.actor, e.action,
+        e.name ? personLink(e.name) : e.person_id ? "erased" : "–", e.detail || ""]),
+      "Nothing yet.")));
 }
 
 const chat = [];
@@ -831,14 +904,15 @@ async function aboutPage(box) {
     ["Turn the face into numbers", "SFace makes an embedding. Your own trained model can "
                                    + "replace it."],
     ["Agree over frames", "The same best match has to repeat before anyone is named."],
-    ["Make sure it is a person", "An optional head-turn challenge, checked by an LSTM, stops "
-                                 + "still photos."],
+    ["Check it is a person", "An optional head-turn challenge turns away still photos. A "
+                             + "replayed video can get through."],
     ["Record once a day", "The name and time go into a local SQLite database."],
   ];
   const limits = [
     "Face templates are biometric data. Enroll only people who agreed to it.",
     "Data stays on your computer unless you turn on Claude answers or connect an MCP client.",
     "Liveness mainly stops still photos. A replayed video can get through.",
+    "Anyone can be marked by hand instead, with no face data stored.",
     "Recognition can be wrong. Keep a human check on anything that matters.",
   ];
   box.append(header("How it works", "From a webcam frame to an attendance record"),
@@ -852,6 +926,7 @@ async function aboutPage(box) {
 const PAGES = [
   ["", "Overview", overviewPage],
   ["attendance", "Attendance", attendancePage],
+  ["corrections", "Corrections", recordsPage],
   ["forecast", "Forecast", forecastPage],
   ["audit", "Enrollment check", auditPage],
   ["search", "Photo search", searchPage],

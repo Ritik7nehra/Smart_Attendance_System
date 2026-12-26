@@ -35,6 +35,7 @@ class Gallery:
             raise ValueError(f"Unknown metric {metric!r}")
         self.metric = metric
         self.margin = margin
+        self.revision: int | None = None  # of the database it was loaded from
         # For euclidean models the threshold is a maximum distance.
         self.min_score = threshold if metric == "cosine" else -threshold
         self.ids: list[int] = []

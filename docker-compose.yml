@@ -6,6 +6,8 @@ services:
     environment:
       SA_API_KEY: ${SA_API_KEY:?set SA_API_KEY to a long random string}
       SA_ALLOWED_HOSTS: ${SA_ALLOWED_HOSTS:-}
+      # "Today" follows this. Set it to your zone, e.g. Asia/Kolkata.
+      TZ: ${TZ:-Etc/UTC}
     volumes:
       - attendance-data:/data
     restart: unless-stopped

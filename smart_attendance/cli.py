@@ -2,8 +2,12 @@
 from __future__ import annotations
 
 import argparse
+import json
+import logging
 import sqlite3
 import sys
+import time
+from datetime import date, datetime, timedelta
 from itertools import combinations
 from pathlib import Path
 
@@ -11,7 +15,12 @@ import numpy as np
 
 from . import factory, zoo
 from .config import Settings
-from .db import Database
+from .db import Database, UnknownPerson
+
+log = logging.getLogger("smart_attendance")
+# How long a camera may give no frames before it is reopened, and how often to try that.
+CAMERA_PATIENCE_SECONDS = 2.0
+CAMERA_REOPENS = 3
 
 CONSENT_NOTICE = (
     "Only enroll people who have explicitly agreed to biometric processing, "
@@ -28,6 +37,7 @@ _STATUS_TEXT = {
     "marked": "{name}: present",
     "already_present": "{name}: already present",
     "failed_liveness": "{name}: liveness check failed",
+    "locked": "{name}: too many tries, ask to be marked by hand",
 }
 
 
@@ -277,6 +287,11 @@ def cmd_enroll(args, settings: Settings) -> int:
 
     from .vision.enrollment import EnrollmentSession
 
+    if not args.consent:  # before anything is read or a camera is opened
+        print(CONSENT_NOTICE)
+        print("Nothing was saved. Ask them, then run this again with --consent. To record "
+              'someone who says no: python app.py add-person --name "Full Name"')
+        return 1
     db = _database(settings)
     gate = factory.load_quality_gate(settings, args.quality_gate)  # fail before the camera
     session = EnrollmentSession(
@@ -325,7 +340,7 @@ def cmd_enroll(args, settings: Settings) -> int:
             camera.release()
             cv2.destroyAllWindows()
 
-    session.commit(consent=args.consent)
+    session.commit(consent=args.consent, actor="cli")
     print(
         f"Enrolled {session.name!r} with {len(session.samples)} sample(s). "
         f"Face data is stored locally in {settings.db_path}."
@@ -362,16 +377,40 @@ def cmd_run(args, settings: Settings) -> int:
     camera = _open_camera(args.camera)
     print("Attendance is running. Press Q to quit.")
     announced: set[tuple[int, str]] = set()
+    silent_since = None  # when frames stopped arriving
+    reopens = 0
     try:
         while True:
             ok, frame = camera.read()
             if not ok:
-                print("Warning: failed to read a webcam frame.")
-                break
-            for result in pipeline.process(frame):
+                silent_since = silent_since or time.monotonic()
+                if time.monotonic() - silent_since < CAMERA_PATIENCE_SECONDS:
+                    time.sleep(0.05)
+                    continue
+                if reopens == CAMERA_REOPENS:
+                    log.error("The webcam stopped and could not be reopened.")
+                    return 1
+                reopens += 1
+                log.warning("No frames from the webcam; reopening it (%d of %d).", reopens,
+                            CAMERA_REOPENS)
+                camera.release()
+                time.sleep(CAMERA_PATIENCE_SECONDS)
+                try:
+                    camera = _open_camera(args.camera)
+                except RuntimeError as exc:
+                    log.warning("%s", exc)
+                silent_since = time.monotonic()
+                continue
+            silent_since, reopens = None, 0
+            try:
+                results = pipeline.process(frame)
+            except sqlite3.OperationalError as exc:  # e.g. locked by a long backup
+                log.warning("Database busy, frame skipped: %s", exc)
+                continue
+            for result in results:
                 x, y, w, h = (int(v) for v in result.box)
                 good = result.status in ("marked", "already_present")
-                bad = result.status in ("unknown", "failed_liveness")
+                bad = result.status in ("unknown", "failed_liveness", "locked")
                 color = (0, 180, 0) if good else (0, 0, 220) if bad else (0, 180, 220)
                 cv2.rectangle(frame, (x, y), (x + w, y + h), color, 2)
                 label = _STATUS_TEXT[result.status].format(name=result.name)
@@ -391,7 +430,7 @@ def cmd_run(args, settings: Settings) -> int:
 
 def cmd_export(args, settings: Settings) -> int:
     destination = Path(args.output).expanduser().resolve()
-    count = _database(settings).export_csv(destination)
+    count = _database(settings).export_csv(destination, actor="cli")
     print(f"Exported {count} attendance record(s) to {destination}")
     return 0
 
@@ -401,8 +440,9 @@ def cmd_list(args, settings: Settings) -> int:
     if not people:
         print("Nobody is enrolled.")
     for person in people:
-        models = ", ".join(person["models"]) or "no templates"
-        consent = "consent recorded" if person["consent_at"] else "consent not recorded"
+        models = ", ".join(person["models"]) or "no face data"
+        consent = ("consent recorded" if person["consent_at"]
+                   else "consent not recorded" if person["models"] else "marked by hand")
         print(f"{person['name']}  [{models}]  {consent}")
     return 0
 
@@ -417,10 +457,103 @@ def cmd_delete(args, settings: Settings) -> int:
         if answer.strip().lower() != "y":
             print("Nothing was deleted.")
             return 1
-    if not _database(settings).delete_person(args.name):
+    if not _database(settings).delete_person(args.name, actor="cli"):
         print(f"No person named {args.name!r}.")
         return 1
     print(f"Erased {args.name!r}.")
+    return 0
+
+
+def cmd_add_person(args, settings: Settings) -> int:
+    _database(settings).add_person(args.name, actor="cli")
+    print(f"Added {args.name!r} without face data. Record them with: "
+          f"python app.py mark --name {args.name!r}")
+    return 0
+
+
+def cmd_remove_face(args, settings: Settings) -> int:
+    if not _database(settings).remove_face(args.name, actor="cli"):
+        print(f"No person named {args.name!r}.")
+        return 1
+    print(f"Erased the face data of {args.name!r}. Their attendance is kept; mark it by hand.")
+    return 0
+
+
+def _moment(args) -> datetime:
+    """--date and --time, each defaulting to now."""
+    now = datetime.now()
+    try:
+        day = date.fromisoformat(args.date) if args.date else now.date()
+        clock = datetime.strptime(args.time, "%H:%M").time() if args.time else now.time()
+    except ValueError:
+        raise ValueError("Use --date YYYY-MM-DD and --time HH:MM.") from None
+    return datetime.combine(day, clock)
+
+
+def cmd_mark(args, settings: Settings) -> int:
+    when = _moment(args)
+    added = _database(settings).mark_by_hand(args.name, when, args.reason, actor="cli")
+    print(f"Marked {args.name!r} present on {when.date()}." if added
+          else f"{args.name!r} already has a record on {when.date()}.")
+    return 0
+
+
+def cmd_unmark(args, settings: Settings) -> int:
+    day = _moment(args).date()
+    if not _database(settings).unmark(args.name, day, args.reason, actor="cli"):
+        print(f"{args.name!r} has no record on {day}.")
+        return 1
+    print(f"Removed the record of {args.name!r} on {day}.")
+    return 0
+
+
+def cmd_history(args, settings: Settings) -> int:
+    for entry in _database(settings).log_entries(args.limit):
+        who = entry["name"] or (f"#{entry['person_id']}" if entry["person_id"] else "")
+        print(f"{entry['at']}  {entry['actor']:4s} {entry['action']:11s} {who}  "
+              f"{entry['detail'] or ''}".rstrip())
+    return 0
+
+
+def cmd_backup(args, settings: Settings) -> int:
+    destination = args.output or f"attendance-backup-{datetime.now():%Y%m%d-%H%M%S}.db"
+    path = _database(settings).backup(Path(destination), actor="cli")
+    print(f"Backed up to {path}")
+    print("It holds names and face data: keep it as safe as the original, and delete it when "
+          "no longer needed.")
+    return 0
+
+
+def cmd_restore(args, settings: Settings) -> int:
+    if not args.yes:
+        try:
+            answer = input(f"Replace the current database with {args.backup}? [y/N] ")
+        except EOFError:
+            answer = ""
+        if answer.strip().lower() != "y":
+            print("Nothing was changed.")
+            return 1
+    report = _database(settings).restore(args.backup, actor="cli")
+    print(f"Restored. The database as it was is at {report['previous']}")
+    if report["erased_again"]:
+        print(f"{report['erased_again']} person(s) erased since that backup were erased again.")
+    return 0
+
+
+def cmd_purge(args, settings: Settings) -> int:
+    if args.older_than < 1:
+        raise ValueError("--older-than is a number of days, at least 1.")
+    before = date.today() - timedelta(days=args.older_than)
+    if not args.yes:
+        try:
+            answer = input(f"Permanently delete attendance from before {before}? [y/N] ")
+        except EOFError:
+            answer = ""
+        if answer.strip().lower() != "y":
+            print("Nothing was deleted.")
+            return 1
+    count = _database(settings).purge_attendance(before, actor="cli")
+    print(f"Deleted {count} record(s) from before {before}.")
     return 0
 
 
@@ -449,6 +582,26 @@ def cmd_calibrate(args, settings: Settings) -> int:
         suggestion = -suggestion
     print(f"Suggested threshold: {suggestion:.3f}  (set SA_MATCH_THRESHOLD to apply)")
     print("Samples taken in one sitting vary less than real days do; keep a safety margin.")
+    return 0
+
+
+def cmd_evaluate(args, settings: Settings) -> int:
+    """Measure false rejects and false accepts on a folder of consented photos."""
+    from . import evaluation
+
+    embedder = factory.make_embedder(settings, args.backend)
+    threshold = factory.settings_threshold(settings, args.backend)
+    threshold = embedder.default_threshold if threshold is None else threshold
+    margin = settings.match_margin if embedder.metric == "cosine" else 0.0
+    photos = evaluation.load_photos(args.data, factory.make_detector(settings), embedder,
+                                    args.enroll or settings.enroll_samples)
+    report = {"model": embedder.name,
+              **evaluation.evaluate(photos, embedder.metric, threshold, margin)}
+    print(f"model {embedder.name}")
+    print(evaluation.format_report(report))
+    if args.output:
+        args.output.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+        print(f"Saved counts (no names or photos) to {args.output}")
     return 0
 
 
@@ -609,7 +762,42 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_argument("--name", required=True)
     sub.add_argument("--yes", action="store_true", help="Do not ask for confirmation")
 
+    sub = add("add-person", cmd_add_person, "Register someone without face data")
+    sub.add_argument("--name", required=True, help="Person's full name")
+
+    sub = add("remove-face", cmd_remove_face, "Erase someone's face data, keep their record")
+    sub.add_argument("--name", required=True)
+
+    for name, handler, help_text in (("mark", cmd_mark, "Record attendance by hand"),
+                                     ("unmark", cmd_unmark, "Remove a wrong record")):
+        sub = add(name, handler, help_text)
+        sub.add_argument("--name", required=True)
+        sub.add_argument("--date", help="YYYY-MM-DD; default: today")
+        sub.add_argument("--time", help="HH:MM; default: now")
+        sub.add_argument("--reason", default="", help="Kept in the history")
+
+    sub = add("history", cmd_history, "Show who was added, erased or marked by hand")
+    sub.add_argument("--limit", type=int, default=50)
+
+    sub = add("backup", cmd_backup, "Copy the database safely, even while it is in use")
+    sub.add_argument("--output", help="Default: attendance-backup-<time>.db")
+
+    sub = add("restore", cmd_restore, "Replace the database with a backup")
+    sub.add_argument("backup", type=Path)
+    sub.add_argument("--yes", action="store_true", help="Do not ask for confirmation")
+
+    sub = add("purge", cmd_purge, "Delete old attendance, for a retention limit")
+    sub.add_argument("--older-than", type=int, required=True, metavar="DAYS")
+    sub.add_argument("--yes", action="store_true", help="Do not ask for confirmation")
+
     sub = add("calibrate", cmd_calibrate, "Suggest a match threshold from enrolled faces")
+    add_backend(sub)
+
+    sub = add("evaluate", cmd_evaluate, "Measure false accepts and rejects on consented photos")
+    sub.add_argument("--data", type=Path, required=True,
+                     help="<person>/<photo>, plus <person>/<condition>/<photo> to compare")
+    sub.add_argument("--enroll", type=int, help="Photos per person used to enroll (default 5)")
+    sub.add_argument("--output", type=Path, help="Also save the counts as JSON")
     add_backend(sub)
 
     sub = add("drift", cmd_drift, "Check whether recent match scores have shifted")
@@ -636,8 +824,13 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
+    logging.basicConfig(format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    log.setLevel(logging.INFO)
     try:
         return args.handler(args, Settings())
+    except UnknownPerson as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 1
     except KeyboardInterrupt:
         return 130
     except ModuleNotFoundError as exc:
