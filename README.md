@@ -4,6 +4,10 @@ Face-recognition attendance that runs on your own computer, with a deep-learning
 around it: each technique is implemented, tested and measured, and the results are written
 down with the commands that produced them.
 
+**[Live demo](https://ritik7nehra-smart-attendance.hf.space)**: the dashboard on made-up
+data, read-only, on [Hugging Face](https://huggingface.co/spaces/Ritik7nehra/smart-attendance).
+If it has been asleep, give it a few minutes to wake.
+
 | | What it is | Needs |
 |---|---|---|
 | **App** | Enroll, recognise, liveness check, SQLite records, CSV export | NumPy, OpenCV |
@@ -94,6 +98,11 @@ SA_API_KEY="$(openssl rand -hex 24)" docker compose up --build
 
 The container starts with an empty data volume and no models. Fetch them once with
 `docker compose exec attendance python app.py download-models`.
+
+**Hugging Face Space.** The live demo is [deploy/huggingface](deploy/huggingface/): a Gradio
+app on free ZeroGPU hardware that serves made-up data and refuses every write. It fetches this
+repository at the commit named in `app.py`, so change that line to publish newer code, then
+upload the folder's four files to the Space.
 
 ## Lab models inside the app
 

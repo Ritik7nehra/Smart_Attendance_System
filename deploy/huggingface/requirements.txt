@@ -1,0 +1,7 @@
+# Gradio and `spaces` come with the Space itself (see sdk_version in README.md).
+numpy>=1.26,<3
+opencv-python-headless>=4.10,<5
+torch>=2.8,<2.14
+fastapi>=0.115
+python-multipart>=0.0.12
+pillow>=10

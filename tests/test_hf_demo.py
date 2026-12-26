@@ -1,0 +1,99 @@
+"""The public Hugging Face demo: open to read, closed to change."""
+import base64
+import sys
+from pathlib import Path
+
+import pytest
+from fastapi.responses import PlainTextResponse
+from fastapi.testclient import TestClient
+
+from smart_attendance.config import Settings
+from smart_attendance.db import Database
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "deploy" / "huggingface"))
+import demo  # noqa: E402
+
+
+async def _rest_of_the_server(scope, receive, send):
+    await PlainTextResponse("passed on")(scope, receive, send)
+
+
+@pytest.fixture(scope="module")
+def visitor(tmp_path_factory):
+    settings = Settings(data_dir=tmp_path_factory.mktemp("demo"))
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setenv("SPACE_HOST", "someone-demo.hf.space")
+        patch.setenv("SA_AGENT", "claude")  # the demo must override this
+        patch.delenv("SA_ALLOWED_HOSTS", raising=False)
+        patch.delenv("SA_MODEL_DIR", raising=False)
+        app = demo.PublicDashboard(_rest_of_the_server, settings=settings)
+        # A client on another machine, coming through the Space's own host name.
+        client = TestClient(app, base_url="http://someone-demo.hf.space",
+                            client=("203.0.113.9", 5000))
+        yield client, settings
+
+
+def test_a_stranger_can_read_the_made_up_term(visitor):
+    client, _ = visitor
+    today = client.get("/api/today").json()
+    assert today["school_day"] and today["present_count"] > 20
+    assert client.get("/api/summary").json()["people_count"] == len(demo.NAMES)
+    forecast = client.get("/api/forecast", params={"day": "1999-01-01"}).json()
+    assert forecast["target_date"] > today["date"]  # the date in the query is ignored
+    assert len(forecast["people"]) == len(demo.NAMES) and forecast["comparison"]
+    reply = client.post("/api/ask", json={"question": "Who was late this week?"},
+                        headers={"X-Requested-With": "test"}).json()
+    assert reply["mode"].startswith("offline")
+
+
+def test_the_audit_finds_what_was_planted(visitor):
+    client, _ = visitor
+    report = client.get("/api/audit").json()
+    assert sorted((demo.NAMES[0], demo.NAMES[-1])) in [d["names"] for d in report["duplicates"]]
+    assert demo.NAMES[1] in {s["name"] for s in report["suspect_samples"]}
+    # Another method would have to be trained inside the server, so it cannot be asked for.
+    assert client.get("/api/audit", params={"method": "gcn"}).json()["method"] == report["method"]
+
+
+def test_the_forecast_can_be_fitted_in_another_process(visitor):
+    _, settings = visitor
+    report = demo.stored_forecast(settings)
+    assert report["comparison"] and len(report["people"]) == len(demo.NAMES)
+    assert demo.stored_forecast(settings, day="1999-01-01") == report  # read back, not refitted
+
+
+@pytest.mark.parametrize("method, path", [
+    ("post", "/api/enroll"), ("post", "/api/checkin"), ("post", "/api/identify"),
+    ("delete", f"/api/people/{demo.NAMES[0]}"),
+])
+def test_nothing_can_be_changed(visitor, method, path):
+    client, settings = visitor
+    reply = getattr(client, method)(path, headers={"X-Requested-With": "test"})
+    assert reply.status_code == 403
+    assert len(Database(settings.db_path).people()) == len(demo.NAMES)
+
+
+def test_the_page_says_it_is_a_demo_and_brings_its_own_faces(visitor):
+    client, _ = visitor
+    page = client.get("/").text
+    assert "Public demo" in page and "drawn for this demo" in page
+    assert "Searches only the photos you choose here" not in page
+    assert 'id="train"' not in page and 'id="train"' in demo.render_page(gpu_training=True)
+    assert len(client.get("/demo/faces").json()["faces"]) == demo.FACES
+
+
+def test_search_ranks_the_drawn_faces_once_a_model_exists(visitor):
+    client, settings = visitor
+    demo.train_search(settings, people=20, per_person=4, epochs=1)
+    faces = client.get("/demo/faces").json()["faces"][:3]
+    files = [("images", (f"{i}.png", base64.b64decode(face), "image/png"))
+             for i, face in enumerate(faces)]
+    reply = client.post("/api/search", data={"query": "a face with glasses"}, files=files,
+                        headers={"X-Requested-With": "test"})
+    assert reply.status_code == 200 and len(reply.json()["results"]) == 3
+
+
+def test_other_paths_go_to_the_rest_of_the_server(visitor):
+    client, _ = visitor
+    assert client.get("/gradio_api/info").text == "passed on"
+    assert client.get("/api/today", headers={"Host": "elsewhere.example"}).status_code == 400
