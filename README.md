@@ -1,29 +1,320 @@
+<div align="center">
+
 # Smart Attendance
 
-Face-recognition attendance that runs on your own computer, with a deep-learning lab built
-around it: each technique is implemented, tested and measured, and the results are written
-down with the commands that produced them.
+**Face-recognition attendance that runs on your own computer,<br>
+with a deep-learning lab whose models plug back into the app.**
 
-**[Live demo](https://ritik7nehra-smart-attendance.hf.space)**: the dashboard on made-up
-data, read-only, on [Hugging Face](https://huggingface.co/spaces/Ritik7nehra/smart-attendance).
-If it has been asleep, give it a few minutes to wake.
+<a href="https://github.com/Ritik7nehra/Smart_Attendance_System/actions/workflows/ci.yml"><img src="https://github.com/Ritik7nehra/Smart_Attendance_System/actions/workflows/ci.yml/badge.svg" alt="CI status"></a>
+<img src="https://img.shields.io/badge/python-3.10%2B-3776AB" alt="Python 3.10 or newer">
+<a href="https://ritik7nehra-smart-attendance.hf.space"><img src="https://img.shields.io/badge/live%20demo-Hugging%20Face-ffcc4d" alt="Live demo on Hugging Face"></a>
 
-| | What it is | Needs |
-|---|---|---|
-| **App** | Enroll, recognise, liveness check, SQLite records, CSV export | NumPy, OpenCV |
-| **Server** | HTTP API, dashboard, MCP server, question-answering assistant | + FastAPI, MCP |
-| **Extras** | Retrain and shrink the recognizer, enrollment audit, absence estimate, face-quality gate, photo search | + PyTorch, ONNX |
-| **Lab** | CNNs, ViT, sequence, graph, multimodal and generative models; distributed training; inference optimisation; MLOps | + PyTorch, ONNX |
+### [▶ Try the live demo](https://ritik7nehra-smart-attendance.hf.space)
+
+<a href="https://ritik7nehra-smart-attendance.hf.space"><img src="docs/assets/readme/tour.gif" width="800" alt="Tour of the dashboard: today's arrivals, who may be absent, enrollment mistakes found, photo search and a question answered"></a>
+
+<sub>The app's own dashboard on made-up data. The demo is read-only; if it has been asleep, give it a few minutes to wake.</sub>
+
+**[See it work](#see-it-work)** · **[What makes it different](#what-makes-it-different)** · **[Results](#results)** · **[Quick start](#quick-start)** · **[Privacy and limits](#privacy-and-limits)**
+
+</div>
+
+| 0.21% | 4× faster | 98–100% | 184 tests |
+|:---:|:---:|:---:|:---:|
+| error rate of the best backbone trained here, on drawn faces | per face after INT8, in about a quarter of the file size | of covered, noisy and scrambled faces rejected by the quality gate | run in CI on pushes to `main` and pull requests |
 
 Read [Privacy and limits](#privacy-and-limits) before enrolling anyone.
 
-## Quick start: take attendance
+## What makes it different
 
-Python 3.10 or newer and a webcam.
+| What | How |
+|---|---|
+| 🔌 **The research is wired into the product** | Graph networks look for enrollment mistakes and estimate absences, a generative model turns away odd face crops, and an image-text model finds photos by description. Each is one command. |
+| 🏁 **Models have to earn their place** | A newly trained recognizer goes into production only with an error rate of 15% or less that beats the current one. Shrinking keeps the smallest version that loses at most 0.1 points. |
+| 🧾 **Numbers come with their commands** | Scripts write results to JSON; [the report](docs/RESULTS.md) and the charts below are generated from it. |
+| 🎭 **Nobody's face is needed to try it** | The lab trains on drawn faces, simulated attendance and simulated head motion. |
+| 🏠 **Your data stays with you** | Face templates live in a local database. Attendance details reach an AI service only if you turn on Claude answers or connect an MCP client. |
+| 💬 **Four ways to ask** | Dashboard, command line, MCP server for AI assistants, and Claude tool use with an offline fallback. |
+
+## How it works
+
+```mermaid
+flowchart TD
+    cam["Webcam frame"] --> det["YuNet finds faces"]
+    det --> gate{{"Quality gate (optional)"}}
+    gate --> emb["SFace embeds the face"]
+    emb --> match["Same match over several frames"]
+    match --> live{{"Head-turn check (optional)"}}
+    live --> db[("SQLite, once a day")]
+    db --> out["Dashboard, CLI, MCP, questions"]
+
+    gen["Generative model"] -. "learns good faces" .-> gate
+    reg[("Your own recognizer")] -. "can replace SFace" .-> emb
+    lstm["LSTM"] -. "head motion" .-> live
+    db -.-> gnn["Graph networks: audit, forecast"] -.-> out
+    clip["Image-text model: photo search"] -.-> out
+
+    classDef lab stroke-dasharray: 5 4
+    class reg,gen,lstm,gnn,clip lab
+```
+
+Solid boxes are the everyday path. Dashed boxes come from the lab.
+
+## See it work
+
+Everything here is real output on made-up data: 36 invented people and drawn faces. Open
+any item.
+
+<details open>
+<summary><b>📊 Today at a glance</b></summary>
+<br>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/overview-dark.png">
+  <img src="docs/assets/readme/overview-light.png" width="800" alt="Dashboard: 25 present, 11 absent, and today's arrivals with their times">
+</picture>
+</details>
+
+<details>
+<summary><b>🔮 Who may be absent tomorrow</b>: a graph network learns from friend groups</summary>
+<br>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/forecast-dark.png">
+  <img src="docs/assets/readme/forecast-light.png" width="800" alt="Ten people with the highest estimated chance of absence, from 54% down to 33%">
+</picture>
+
+The app tries five methods on recent days and uses the one with the lowest log loss:
+
+```text
+$ python app.py forecast
+Chance of absence on 2026-12-28, method: gcn, from 71 school day(s)
+  on recent days, rate  log loss 0.5722
+  on recent days, mlp   log loss 0.5531
+  on recent days, gcn   log loss 0.5381
+  on recent days, sage  log loss 0.5613
+  on recent days, gat   log loss 0.5681
+    54%  Quinn O.
+    54%  Rohan J.
+    54%  Sofia C.
+    54%  Tariq N.
+    33%  Chloe R.
+    ...
+```
+</details>
+
+<details>
+<summary><b>🕵️ Catching enrollment mistakes</b>: one person under two names, or a friend's face in the wrong record</summary>
+<br>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/audit-dark.png">
+  <img src="docs/assets/readme/audit-light.png" width="800" alt="Two findings: A. Kay and Aarav K. look like one person; a sample under Bella M. looks like Carlos D.">
+</picture>
+
+Both mistakes were planted in the demo data, and both are found:
+
+```text
+$ python app.py audit
+Checked 180 face sample(s) of 36 people with the sage method.
+  Possibly one person under two names: A. Kay and Aarav K. (confidence 100%)
+  Bella M., sample 5, looks like Carlos D.
+These are leads to check with the people concerned, not proof. Nothing was changed.
+```
+</details>
+
+<details>
+<summary><b>🔎 Finding a photo by description</b></summary>
+<br>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/search-dark.png">
+  <img src="docs/assets/readme/search-light.png" width="800" alt="Search for a face with glasses and red hair, showing eight drawn faces ranked by score">
+</picture>
+
+```text
+$ python app.py train-search --synthetic
+$ python app.py demo-photos --out faces
+$ python app.py search "a face with glasses and red hair" --photos faces
+This model learned from drawn faces; on real photographs it guesses.
+ 0.91  faces/face_035.png
+ 0.87  faces/face_002.png
+ 0.85  faces/face_034.png
+ 0.54  faces/face_013.png
+ 0.53  faces/face_037.png
+```
+
+Scores vary a little from one training run to the next.
+</details>
+
+<details>
+<summary><b>💬 Asking in plain words</b></summary>
+<br>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/ask-dark.png">
+  <img src="docs/assets/readme/ask-light.png" width="800" alt="The question 'Who was late this week?' and a list of seven late arrivals">
+</picture>
+
+```text
+$ python app.py ask "who was late this week?"
+[offline keyword router]
+7 arrival(s) after 09:00 between 2026-12-21 and 2026-12-26: Elif S. 2026-12-25 09:03; Ira L.
+2026-12-25 09:04; Hugo N. 2026-12-25 09:04; Chloe R. 2026-12-25 09:04; A. Kay 2026-12-25 09:05;
+Gia P. 2026-12-25 09:05; Jade L. 2026-12-26 09:01.
+```
+</details>
+
+<details>
+<summary><b>🏋️ Training, shrinking and promoting your own recognizer</b></summary>
+
+```text
+$ python app.py finetune --synthetic
+Training resnet_nano on 9600 images of 400 people with 1 process(es)...
+held-out people: error rate 0.21%, accepted at 1-in-1000 false accepts 99.5%
+registry version 1: Version 1 is now production.
+Trained on drawn faces: this exercises the pipeline and will not recognise people.
+
+$ python app.py optimize --synthetic
+original error rate 0.21%; steps: export only
+  onnx-fp32    5.11 MB     1.23 ms  error rate 0.21%
+  onnx-int8    1.36 MB     0.52 ms  error rate 0.21%
+Version 2 is now production.
+```
+</details>
+
+<details>
+<summary><b>🛡️ Turning away faces that look wrong</b></summary>
+<br>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/quality-gate-dark.svg">
+  <img src="docs/assets/readme/quality-gate-light.svg" width="760" alt="The quality gate rejects 1.5% of good faces and catches 98.3% of half-covered, 99.3% of noisy, 100% of scrambled, 3.7% of blurred and 4% of dark ones">
+</picture>
+</details>
+
+<details>
+<summary><b>🎨 Faces the generative models draw</b></summary>
+<br>
+<table>
+  <tr>
+    <th>Real drawn faces</th><th>GAN</th><th>VQ-VAE + Transformer</th>
+  </tr>
+  <tr>
+    <td><img src="docs/assets/gen_real.png" width="260" alt="Real drawn faces"></td>
+    <td><img src="docs/assets/gen_gan.png" width="260" alt="Faces from the GAN"></td>
+    <td><img src="docs/assets/gen_vqvae_transformer.png" width="260" alt="Faces from the VQ-VAE with a Transformer"></td>
+  </tr>
+  <tr>
+    <th>Diffusion (DDIM, 50 steps)</th><th>Flow matching</th><th>VAE</th>
+  </tr>
+  <tr>
+    <td><img src="docs/assets/gen_diffusion_ddim50.png" width="260" alt="Faces from the diffusion model"></td>
+    <td><img src="docs/assets/gen_flow_matching.png" width="260" alt="Faces from flow matching"></td>
+    <td><img src="docs/assets/gen_vae.png" width="260" alt="Faces from the VAE"></td>
+  </tr>
+</table>
+
+Classifier-free guidance: the same requests for particular attributes, weakly and strongly
+guided. The share of samples with the requested hair colour rises from 65% to 96%.
+
+<table>
+  <tr><th>Guidance 1.0</th><th>Guidance 3.0</th></tr>
+  <tr>
+    <td><img src="docs/assets/gen_diffusion_guidance_1.png" width="390" alt="Diffusion samples at guidance 1"></td>
+    <td><img src="docs/assets/gen_diffusion_guidance_3.png" width="390" alt="Diffusion samples at guidance 3"></td>
+  </tr>
+</table>
+</details>
+
+## Results
+
+All training and test data is **synthetic**. These figures compare methods and show the code
+learns; they are not accuracy figures for real people. Every table and its command is in
+[docs/RESULTS.md](docs/RESULTS.md).
+
+**Friendships help predict absence.** GraphSAGE comes out ahead of every method that looks at
+one person at a time. The simulator builds friend groups in, so there is something to find.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/forecast-dark.svg">
+  <img src="docs/assets/readme/forecast-light.svg" width="760" alt="Absence forecasting AUC: GraphSAGE 0.662, GAT 0.644, GCN 0.641, LSTM 0.641, others 0.573 to 0.637">
+</picture>
+
+**One backbone clearly won this run.**
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/recognition-dark.svg">
+  <img src="docs/assets/readme/recognition-light.svg" width="760" alt="Error rate: resnet_nano 0.21%, vit_nano 2.08%, efficientnet_nano 2.52%, convnext_nano 4.06%">
+</picture>
+
+**INT8 makes it about four times faster on the CPU.** The Mac's own accelerator is faster still.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/inference-dark.svg">
+  <img src="docs/assets/readme/inference-light.svg" width="760" alt="Milliseconds per face: PyTorch CPU 3.20 and 2.18, GPU 1.21, ONNX FP32 2.21, ONNX INT8 0.55, CoreML 0.32">
+</picture>
+
+**Without guidance, the GAN and the VQ-VAE come closest to the real faces.**
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/generative-dark.svg">
+  <img src="docs/assets/readme/generative-light.svg" width="760" alt="Fréchet distance, lower is better: GAN 48.7, VQ-VAE 52.9, diffusion 69.3, flow matching 74.5, VAE 104.2, latent diffusion 116.4, RealNVP 149.8, autoencoder 237.8">
+</picture>
+
+### Where the simple method won
+
+Not everything clever paid off, and that is worth knowing:
+
+- **A keyword router beat the trained Transformer** at understanding reworded questions: 70%
+  against 46%, on 50 paraphrases. The app ships the router.
+- **A plain similarity threshold beat the graph networks** at spotting wrong samples in a face
+  model's embeddings: F1 0.93 against 0.91 for GraphSAGE. GraphSAGE was still better at
+  finding duplicate people there (0.66 against 0.61).
+- **A classic sharpness check beat the generative quality gate** on blur and darkness (AUROC
+  1.00 and 0.99 against 0.63 and 0.55), though it is no use against noise.
+
+<details>
+<summary><b>More measurements</b></summary>
+
+| What | Result |
+|---|---|
+| Liveness on noisier simulated head motion | LSTM AUC 0.978, geometry alone 0.927 |
+| Distillation into a quarter-width model | error rate 1.79% trained on labels, 0.71% distilled |
+| KV cache in the small GPT | 2,958 tokens/s with it, 420 without |
+| Data-parallel training on one machine | 237 images/s with 1 process, 416 with 4 |
+| DDIM against DDPM sampling | 50 steps are about 20× faster than 1,000, at similar quality |
+| Image-text retrieval on unseen drawn faces | recall@1 0.525, recall@5 1.0 |
+
+</details>
+
+## Quick start
+
+Python 3.10 or newer.
 
 ```bash
+git clone https://github.com/Ritik7nehra/Smart_Attendance_System.git
+cd Smart_Attendance_System
 python3 -m venv .venv
 source .venv/bin/activate          # Windows: .\.venv\Scripts\Activate.ps1
+```
+
+### Try it without a webcam
+
+Fill a separate folder with the demo's made-up school, then open the dashboard (macOS and
+Linux):
+
+```bash
+pip install -r requirements-full.txt
+SA_DATA_DIR=data/demo PYTHONPATH=.:deploy/huggingface python -c \
+    "import demo; from smart_attendance.config import Settings; demo.seed(Settings())"
+SA_DATA_DIR=data/demo python app.py train-search --synthetic   # for photo search
+SA_DATA_DIR=data/demo python app.py demo-photos --out data/demo/faces
+SA_DATA_DIR=data/demo python app.py serve                      # http://127.0.0.1:8000
+```
+
+The `demo.seed` command **replaces everyone stored in its folder**, so keep
+`SA_DATA_DIR=data/demo` on it. To try photo search, choose the pictures in `data/demo/faces`.
+
+### Take attendance
+
+With a webcam, and only the light requirements:
+
+```bash
 pip install -r requirements.txt
 python app.py download-models      # ~39 MB, checksum-verified
 ```
@@ -41,7 +332,8 @@ match score shifted lately?). Use `--camera 1` for a second webcam.
 `--liveness` works out of the box with a geometric check. With the lab's packages installed,
 `python app.py train-liveness` (about a minute) adds a learned LSTM on top of it.
 
-### Upgrading from the first version
+<details>
+<summary><b>Upgrading from the first version</b></summary>
 
 Your database is migrated automatically and a copy is kept as `data/attendance.db.v1.bak`.
 The old face encodings came from dlib and cannot be compared with the new model, so either
@@ -51,6 +343,16 @@ re-enroll (`enroll` with the same name adds a new template), or keep using the o
 pip install "face-recognition>=1.3,<2"
 python app.py run --backend dlib
 ```
+</details>
+
+### What each layer needs
+
+| | What it is | Needs |
+|---|---|---|
+| **App** | Enroll, recognise, liveness check, SQLite records, CSV export | NumPy, OpenCV |
+| **Server** | HTTP API, dashboard, MCP server, question-answering assistant | + FastAPI, MCP |
+| **Extras** | Retrain and shrink the recognizer, enrollment audit, absence estimate, face-quality gate, photo search | + PyTorch, ONNX |
+| **Lab** | CNNs, ViT, sequence, graph, multimodal and generative models; distributed training; inference optimisation; MLOps | + PyTorch, ONNX |
 
 ## Server, dashboard and agents
 
@@ -61,7 +363,10 @@ python app.py ask "who was late this week?"  # works offline
 python app.py mcp                            # read-only MCP server over stdio
 ```
 
-**API.** Without `SA_API_KEY`, only requests from this machine are served, and writes need
+<details>
+<summary><b>API access and security</b></summary>
+
+Without `SA_API_KEY`, only requests from this machine are served, and writes need
 an `X-Requested-With` header, which stops other web pages from posting to your local
 server. To listen on the network set a long random `SA_API_KEY` (sent as `X-API-Key`), add
 your host name to `SA_ALLOWED_HOSTS`, and put TLS in front. Interactive docs are at
@@ -70,13 +375,21 @@ your host name to `SA_ALLOWED_HOSTS`, and put TLS in front. Interactive docs are
 `POST /api/checkin` marks attendance from uploaded frames and has **no liveness check**:
 anyone holding the key can send a photo. Use it only from a supervised kiosk you trust, and
 use `run --liveness` where someone might cheat.
+</details>
 
-**MCP.** To let an MCP client such as Claude Desktop or Claude Code query attendance, point
+<details>
+<summary><b>Connect an AI assistant (MCP)</b></summary>
+
+To let an MCP client such as Claude Desktop or Claude Code query attendance, point
 it at the virtualenv's Python with the arguments `/absolute/path/app.py mcp`. It can list,
 summarise, look up, run the enrollment audit and estimate absences; it cannot enroll, delete
 or mark.
+</details>
 
-**Claude answers (optional).** `ask --claude`, or `SA_AGENT=claude` for the server, lets
+<details>
+<summary><b>Claude answers (optional)</b></summary>
+
+`ask --claude`, or `SA_AGENT=claude` for the server, lets
 Claude choose among those read-only tools for questions the keyword router cannot handle.
 This sends the question, names, dates and times to the Claude API, including audit findings
 or absence estimates about named people if you ask for them, and costs money.
@@ -89,8 +402,10 @@ python app.py ask --claude "which of our regulars has started slipping?"
 The request uses `claude-opus-5-6` with server-side fallbacks (`fallbacks="default"`): if a
 safety classifier declines a request, another Claude model may answer it. Opus 5.6 requires
 30-day data retention on your API organisation.
+</details>
 
-**Docker** (server only, no camera access):
+<details>
+<summary><b>Docker (server only, no camera access)</b></summary>
 
 ```bash
 SA_API_KEY="$(openssl rand -hex 24)" docker compose up --build
@@ -98,11 +413,16 @@ SA_API_KEY="$(openssl rand -hex 24)" docker compose up --build
 
 The container starts with an empty data volume and no models. Fetch them once with
 `docker compose exec attendance python app.py download-models`.
+</details>
 
-**Hugging Face Space.** The live demo is [deploy/huggingface](deploy/huggingface/): a Gradio
+<details>
+<summary><b>Hugging Face Space (the live demo)</b></summary>
+
+The live demo is [deploy/huggingface](deploy/huggingface/): a Gradio
 app on free ZeroGPU hardware that serves made-up data and refuses every write. It fetches this
 repository at the commit named in `app.py`, so change that line to publish newer code, then
 upload the folder's four files to the Space.
+</details>
 
 ## Lab models inside the app
 
@@ -130,7 +450,8 @@ The audit and forecast are also on the dashboard, in `ask` ("any duplicate enrol
 "who is likely to be absent tomorrow?") and in the MCP server. Photo search and the model in
 use are on the dashboard.
 
-What to expect:
+<details>
+<summary><b>What to expect from them</b></summary>
 
 - **Your own recognizer** is scored on people held out from training, next to SFace on the
   same faces. It reaches production only with an error rate of 15% or less that is lower than
@@ -145,6 +466,7 @@ What to expect:
   misses far more. It has not been tried on real photographs.
 - **Photo search** looks only at the folder or uploads you give it, never at attendance data.
   Trained on drawn faces, it guesses on real photographs.
+</details>
 
 ## The lab
 
@@ -153,13 +475,16 @@ pip install -r requirements-dev.txt
 pytest -q
 python scripts/train_recognition.py      # then benchmark_inference.py and transfer_learning.py
 python scripts/evaluate_app_features.py  # measures the features built into the app
+python scripts/report.py                 # rebuilds docs/RESULTS.md
+python scripts/readme_figures.py         # redraws the charts in this README
 ```
 
 A backbone trained here can be plugged into the app with
 `--backend torch:artifacts/recognition/resnet_nano.pt` (enroll and run with the same one).
 It has only ever seen cartoon faces, so it is for studying the plumbing, not for real people.
 
-### Topic map
+<details>
+<summary><b>Topic map: every technique, its code and how to run it</b></summary>
 
 Script names in the last column are lab experiments in `scripts/`
 (`python scripts/<name>`). An `app.py` command means the attendance app can use it. The app's
@@ -208,16 +533,14 @@ default face recognizer is the pretrained SFace model, not one trained here.
 Inception or OpenAI CLIP, so the numbers cannot be compared with published ones.  
 ² Tried only as CPU processes on one machine. There is no model parallelism.  
 ³ The image has not been built yet.
+</details>
 
-Measured numbers: [docs/RESULTS.md](docs/RESULTS.md). Why things are built this way:
-[docs/STUDY_NOTES.md](docs/STUDY_NOTES.md). Structure: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
-Models and their limits: [docs/MODEL_CARD.md](docs/MODEL_CARD.md).
+Read more: [why things are built this way](docs/STUDY_NOTES.md) ·
+[structure](docs/ARCHITECTURE.md) · [models and their limits](docs/MODEL_CARD.md) ·
+[all measured results](docs/RESULTS.md)
 
-The lab trains on **synthetic** faces and attendance, so no one's biometric data is needed.
-Its scores show that the code learns and how methods compare on that data; they are not
-accuracy figures for real people.
-
-## Settings
+<details>
+<summary><b>Settings</b></summary>
 
 | Variable | Default | Meaning |
 |---|---|---|
@@ -232,11 +555,14 @@ accuracy figures for real people.
 | `SA_AGENT` | unset | `claude` to let the server's `/api/ask` use Claude |
 | `SA_MLFLOW_URI` | unset | Mirror training runs to MLflow |
 
+</details>
+
 ## Privacy and limits
 
 - Face templates are biometric data. Get explicit consent (`--consent` records it), offer a
   non-biometric alternative, and follow the law where you are.
-- Everything stays on your machine unless you opt into Claude answers. `data/` is ignored by
+- Everything stays on your machine unless you opt into Claude answers or connect an MCP
+  client, which passes what it looks up to its own AI service. `data/` is ignored by
   Git. The database is **not encrypted**; use full-disk encryption.
 - Liveness mainly stops still photos. A replayed video can get through.
 - Recognition can be wrong, and error rates can differ between groups of people. Keep a

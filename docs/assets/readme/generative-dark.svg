@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="310" viewBox="0 0 760 310" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" role="img">
+<title>Generated faces: distance from real ones, lower is better. Fréchet distance on drawn faces (not FID). Two sets of real ones score 1.8.</title>
+<text x="0.0" y="18.0" fill="#f0f6fc" font-size="16" text-anchor="start" font-weight="600">Generated faces: distance from real ones, lower is better</text>
+<text x="0.0" y="40.0" fill="#9198a1" font-size="12" text-anchor="start" font-weight="400">Fréchet distance on drawn faces (not FID). Two sets of real ones score 1.8.</text>
+<path d="M230,69 H319.0 q4,0 4,4 v6 q0,4 -4,4 H230 Z" fill="#338ced"/>
+<text x="218.0" y="81.0" fill="#f0f6fc" font-size="13" text-anchor="end" font-weight="400">GAN</text>
+<text x="331.0" y="81.0" fill="#9198a1" font-size="12" text-anchor="start" font-weight="400">48.7</text>
+<path d="M230,99 H327.0 q4,0 4,4 v6 q0,4 -4,4 H230 Z" fill="#338ced"/>
+<text x="218.0" y="111.0" fill="#f0f6fc" font-size="13" text-anchor="end" font-weight="400">VQ-VAE + Transformer</text>
+<text x="339.0" y="111.0" fill="#9198a1" font-size="12" text-anchor="start" font-weight="400">52.9</text>
+<path d="M230,129 H358.3 q4,0 4,4 v6 q0,4 -4,4 H230 Z" fill="#338ced"/>
+<text x="218.0" y="141.0" fill="#f0f6fc" font-size="13" text-anchor="end" font-weight="400">Diffusion (DDIM, 50 steps)</text>
+<text x="370.3" y="141.0" fill="#9198a1" font-size="12" text-anchor="start" font-weight="400">69.3</text>
+<path d="M230,159 H368.3 q4,0 4,4 v6 q0,4 -4,4 H230 Z" fill="#338ced"/>
+<text x="218.0" y="171.0" fill="#f0f6fc" font-size="13" text-anchor="end" font-weight="400">Flow matching</text>
+<text x="380.3" y="171.0" fill="#9198a1" font-size="12" text-anchor="start" font-weight="400">74.5</text>
+<path d="M230,189 H424.9 q4,0 4,4 v6 q0,4 -4,4 H230 Z" fill="#338ced"/>
+<text x="218.0" y="201.0" fill="#f0f6fc" font-size="13" text-anchor="end" font-weight="400">VAE</text>
+<text x="436.9" y="201.0" fill="#9198a1" font-size="12" text-anchor="start" font-weight="400">104.2</text>
+<path d="M230,219 H448.3 q4,0 4,4 v6 q0,4 -4,4 H230 Z" fill="#338ced"/>
+<text x="218.0" y="231.0" fill="#f0f6fc" font-size="13" text-anchor="end" font-weight="400">Latent diffusion</text>
+<text x="460.3" y="231.0" fill="#9198a1" font-size="12" text-anchor="start" font-weight="400">116.4</text>
+<path d="M230,249 H512.0 q4,0 4,4 v6 q0,4 -4,4 H230 Z" fill="#338ced"/>
+<text x="218.0" y="261.0" fill="#f0f6fc" font-size="13" text-anchor="end" font-weight="400">RealNVP on latents</text>
+<text x="524.0" y="261.0" fill="#9198a1" font-size="12" text-anchor="start" font-weight="400">149.8</text>
+<path d="M230,279 H680.0 q4,0 4,4 v6 q0,4 -4,4 H230 Z" fill="#338ced"/>
+<text x="218.0" y="291.0" fill="#f0f6fc" font-size="13" text-anchor="end" font-weight="400">Autoencoder, sampled blindly</text>
+<text x="692.0" y="291.0" fill="#9198a1" font-size="12" text-anchor="start" font-weight="400">237.8</text>
+<line x1="230" y1="62" x2="230" y2="302" stroke="#3d444d"/>
+</svg>
